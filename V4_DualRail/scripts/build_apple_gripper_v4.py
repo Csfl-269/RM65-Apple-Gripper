@@ -21,14 +21,14 @@ FLANGE_CBORE_D = 8.0
 FLANGE_CENTER_D = 16.0
 FLANGE_THICK = 8.0
 
-MOUNT_X = 23.0
+MOUNT_X = 24.5
 MOUNT_Y = 28.0
 MOD = 1.5
 Z_TEETH = 16
 ALPHA_DEG = 20.0
 PITCH_R = MOD * Z_TEETH / 2.0        # 12.0 mm
 
-GEARBOX_X, GEARBOX_Y = 56.,128.
+GEARBOX_X, GEARBOX_Y = 62.,128.
 Y_MOUNT_MID = 32.0
 Z_BAY_TOP = 60.
 TCP_Z, R_CUP = 138.5, 42.5
@@ -123,12 +123,12 @@ def corners(x,y):
 
 MOUNTS=corners(MOUNT_X,MOUNT_Y)
 ROWS=(-50,-30,-10,10,30,50)
-RAIL_X=17.5
+RAIL_X=19.5
 RAIL=[(s*RAIL_X,y) for s in SIGNS for y in ROWS]
-CLAMPS=corners(7,60.2)
-BLOCK=[(x,M+y) for x in (10,25) for y in (-5,5)]
-SLOT=R(-4.4,13.5,4.4,56,2,33)
-POST=R(-3.2,35,3.2,42,1,25)
+CLAMPS=corners(10.5,60.2)
+BLOCK=[(x,M+y) for x in (RAIL_X-7.5,RAIL_X+7.5) for y in (-5,5)]
+SLOT=R(-6,13.5,6,57.5,1.8,33)
+POST=R(-5,35,5,43.5,1,33)
 
 def prism(poly,a,b,axis='z'):
     solid=md.CrossSection(_ensure_ccw(poly)).extrude(b-a).translate((0,0,a))
@@ -191,16 +191,12 @@ def fillet_poly(points,radii,inset=0):
             out.append(center+(r-inset)*np.array([math.cos(t),math.sin(t)]))
     return np.array(out)
 
-def flange_section(d):
-    # At X=±24.5 the counterbores already use all but 1 mm of rim.
-    p=R(-29.5+d,-34+d,29.5-d,34-d,6-d,25)
-    y=np.linspace(-9,9,37)
-    t=np.clip((abs(y)-1)/8,0,1)
-    side=np.c_[29.5-d*t*t*(3-2*t),y]
-    return np.vstack((p[:25],side,p[25:75],-side,p[75:]))
+def flange_section():
+    x=GEARBOX_X/2
+    return R(-x,-34,x,34,6,25)
 
 def flange():
-    p=top_round(flange_section,0,FLANGE_THICK,.6)
+    p=prism(flange_section(),0,FLANGE_THICK)
     pts=[(FLANGE_PCD/2*math.cos(a),FLANGE_PCD/2*math.sin(a)) for a in np.arange(6)*math.pi/3]
     p=drill(p,[(0,0)],FLANGE_CENTER_D,-1,9)
     for x,y in MOUNTS:
@@ -214,44 +210,34 @@ def deck(d):
     return R(-x,-y,x,y,11-d,33)
 
 def floor_levels():
-    # Round only the ends. The R11 arcs stay tangent at (+/-28, +/-53).
+    # Round only the ends. The R11 arcs stay tangent at (+/-31, +/-53).
     for t in np.linspace(0,math.pi/2,25):
         p=deck(0)
         p[:,1]-=np.sign(p[:,1])*(abs(p[:,1])-53)*2*(1-math.sin(t))/11
         yield 62-2*math.cos(t),p
     yield 73,deck(0)
 
-def motor_flank():
-    # At X=28 the two R6 centres are (Y,Z)=(34,44) and (53,54).
-    # The straight web is parallel to the line between their centres.
+def corner_pillar():
+    # Tangent R6 transitions from the straight leg into the floor.
     angle=math.atan2(19,10)
     lower=[(44+6*math.sin(t),34-6*math.cos(t)) for t in np.linspace(0,angle,25)]
     upper=[(54+6*math.sin(t),53-6*math.cos(t)) for t in np.linspace(angle,math.pi/2,25)]
     levels=[(FLANGE_THICK,28),*lower,*np.linspace(lower[-1],upper[0],25)[1:-1],*upper]
     def section(z,y):
-        # Flatten the R5 quarter ellipse into the floor as the web opens.
         u=(y-28)/25
-        h=5*(1-u*u*(3-2*u))
-        t=np.linspace(0,math.pi/2,33)
-        outer=np.c_[23+5*np.cos(t),y+h*np.sin(t)]
-        # Concave R1.2 return into the underside on the inside of the web.
-        d=1.2-math.sqrt(max(0,1.2**2-max(0,z-58.8)**2))
-        inner=np.c_[20-(2+d)*np.sin(t[::2]),y+h-2+2*np.cos(t[::2])]
-        end=np.vstack((outer,inner))
-        return np.vstack((end,end[::-1]*[1,-1]))
-    flank=loft((z,section(z,y)) for z,y in levels)
-    # Leave the full 10 mm boss behind each hole. Roll the inner wall
-    # into the floor without entering the 44 x 45 motor keep-out.
-    def opening(d):
-        return R(0,-23,22.5-d,23,.5,17)
-    cut=[(7,opening(0))]
-    for t in np.linspace(0,math.pi/2,17):
-        cut.append((59.5+.5*math.sin(t),opening(.5*(1-math.cos(t)))))
-    flank-=loft(cut)
-    return flank-prism(R(-22,11,22,54,10,33),22,29,'x')
+        h=6*(1-u*u*(3-2*u))
+        t=np.linspace(0,math.pi/2,25)
+        x=GEARBOX_X/2
+        outer=np.c_[x-6+6*np.cos(t),y+h*np.sin(t)]
+        # Return around the motor, leaving both cable portals open.
+        d=.45-math.sqrt(max(0,.45**2-max(0,z-59.55)**2))
+        inner=fillet_poly([[x,15-d],[12-d,y+h],[12-d,23-d],
+                           [22.9-d,23-d],[22.9-d,15-d]],[0,0,1,.4,1])
+        return np.vstack((inner[0],outer,inner[1:]))
+    return loft((z,section(z,y)) for z,y in levels)
 
-CAVITY=R(-24.6,-56.5,24.6,56.5,2.5,33)
-SEAT=R(-26.5,-62.5,26.5,62.5,9.5,33)
+CAVITY=R(-26,-57.8,26,57.8,3,33)
+SEAT=R(-29.5,-62.5,29.5,62.5,9.5,33)
 
 def body():
     p=loft(floor_levels())-prism(CAVITY,65,74)-prism(SEAT,71.2,74)
@@ -259,15 +245,15 @@ def body():
     p=drill(p,[(0,0)],22.6,59,66)
     motor=corners(15.5,15.5)
     p=drill(drill(p,motor,3.4,59,66),motor,6,62.2,66)
-    flank=motor_flank()
-    p+=flank+flank.rotate((0,0,180))
-    p-=box(22,-13,25,13,7,21)
+    pillar=corner_pillar()
+    for sx,sy in MOUNTS:
+        p+=pillar.scale((np.sign(sx),np.sign(sy),1))
     p=drill(drill(p,MOUNTS,7.9,7,10.2),MOUNTS,4.4,7,59.6)
     # Sweep the nut in from the bay, then outwards along Y. Leave the
     # outside wall intact above the rounded cooling window.
     hexagon=C(0,0,7.2/math.sqrt(3),6)[:,::-1]
     for x,y in MOUNTS:
-        path=[(14*np.sign(x),23*np.sign(y)),(x,23*np.sign(y)),(x,y)]
+        path=[(7*np.sign(x),23*np.sign(y)),(x,23*np.sign(y)),(x,y)]
         for a,b in zip(path,path[1:]):
             slot=md.CrossSection.hull_points(np.vstack([hexagon+a,hexagon+b]))
             p-=slot.extrude(3.7).translate((0,0,51.5))
@@ -283,8 +269,8 @@ def cover():
     for x,y in RAIL:
         hexagon=C(0,0,5.7/math.sqrt(3),6)[:,::-1]+[x,y]
         p-=prism(hexagon,72.9,75.7)
-    p+=top_round(lambda d:C(0,0,5.5-d,96),78.5,84.5,2)
-    p=drill(drill(p,[(0,0)],11.15,72,78),[(0,0)],6.2,77,83.6)
+    p=drill(p,[(0,0)],11.15,72,78)
+    p-=loft([(77,C(0,0,3.1,96)),(79,C(0,0,3.1,96)),(79.4,C(0,0,3.5,96))])
     for s in SIGNS:
         p-=prism(s*SLOT,72,80)
     return mesh(drill(p,RAIL,3.4,72,80))
@@ -298,8 +284,8 @@ def rack_outline():
     tip=PITCH_R-MOD+.15
     def half(x):
         return PITCH/4-.11+(x-PITCH_R)*math.tan(math.radians(ALPHA_DEG))
-    p=[[RACK_X_BACK,-22.5],[RACK_X_BACK,42]]
-    p.extend(R(-3.2,35,3.2,42,1,25)[50:])
+    p=[[RACK_X_BACK,-22.5],[RACK_X_BACK,43.5]]
+    p.extend(POST[len(POST)//2:])
     # Blend both corners within the 0.26 mm gap above the last root.
     for k in reversed(range(12)):
         y=(k-4)*PITCH
@@ -313,19 +299,20 @@ def rack_outline():
 
 def rack():
     return mesh(prism(rack_outline(),65.3,72.7)+loft([(72.7,POST),(91.8,POST),
-                (92.3,R(-2.7,35.5,2.7,41.5,.5,25))]))
+                (92.3,R(-4.5,35.5,4.5,43,.5,33))]))
 
 def cross(d,a,b):
     return prism(C(M,98.75,d/2,64),a,b,'x')
 
 def bridge():
     def section(x,d):
-        return R(-16+d,M-10.2+d,x-d,M+11.5-d,3-d,25)
-    p=top_round(lambda d: section(27.5,d),88.5,94,1.5)
+        return R(-16+d,M-10.2+d,x-d,M+13-d,3-d,25)
+    p=top_round(lambda d: section(29.5,d),88.5,94,1.5)
     p+=top_round(lambda d: section(16,d),88.5,103.5,1.5)
-    p-=prism(R(-3.35,M+2.85,3.35,M+10.15,1.15,25),88,92.5)
+    p-=prism(R(-5.15,34.85,5.15,43.65,1.15,33),88,92.5)
     p-=prism(R(-13,M-8,13,M+8,.42,12),94,104)
-    p=drill(drill(p,BLOCK,3.4,88,95),BLOCK,6,91,94)
+    # The inner screw heads pass through the socket wall before finger installation.
+    p=drill(drill(p,BLOCK,3.4,88,95),BLOCK,6,91,104)
     p-=cross(4.3,-17,17)+cross(7.4,14.8,17)
     return mesh((p-prism(C(M,98.75,7.2/math.sqrt(3),6),-17,-13.8,'x')).simplify(.00005))
 
@@ -660,6 +647,34 @@ def overlaps(a,b):
     assert result.status()==md.Error.NoError
     return result.volume()>1e-8
 
+def check_fasteners(delta):
+    # Additional verification solids only. Model tapped engagement at the
+    # pilot diameter, with full shank diameter through clearance holes.
+    def screw(x,y,z,length,d,tap):
+        r,h=(2.75,3) if d==3 else (3.5,4)
+        p=prism(C(x,y,r,64),z,z+h)
+        if z-length<tap:
+            p+=prism(C(x,y,1.25,64),z-length,tap)
+        return p+prism(C(x,y,d/2,64),max(z-length,tap),z)
+    for label,points,z,length,d,tap in [
+            ('flange',C(0,0,FLANGE_PCD/2,6),3.8,10,4,-7),
+            ('motor',corners(15.5,15.5),62.2,6,3,60),
+            ('lid',CLAMPS,75.7,8,3,73),
+            ('rail',RAIL,81.5,8,3,73)]:
+        for i,(x,y) in enumerate(points):
+            yield f'{label}_bolt_{i}',mesh(screw(x,y,z,length,d,tap)),None
+    for i,(x,y) in enumerate(RAIL):
+        nut=prism(C(0,0,5.5/math.sqrt(3),6)[:,::-1]+[x,y],73.2,75.7)
+        yield f'rail_nut_{i}',mesh(drill(nut,[(x,y)],3.1,73,76)),None
+    bolt=cross(4,-25.2,14.8)+cross(7,14.8,18.8)
+    nut=prism(C(M,98.75,7/math.sqrt(3),6),-17,-13.8,'x')-cross(4.1,-18,-13)
+    for sign in SIGNS:
+        for i,(x,y) in enumerate(BLOCK):
+            yield f'bridge_bolt_{i}_{sign}',mesh(screw(sign*x,sign*(y+delta),91,6,3,88.5)),None
+        for label,p in [('cross_bolt',bolt),('cross_nut',nut)]:
+            p=p.translate((0,delta,0))
+            yield f'{label}_{sign}',mesh(p if sign>0 else p.rotate((0,0,180))),None
+
 def verify(parts,installed,refs):
     camera=max(m.get_max_bound()[0] for n,m,_ in refs if n.startswith('d435'))
     def span(m):
@@ -667,19 +682,20 @@ def verify(parts,installed,refs):
     flange_x=span(parts[0])
     upper=max([span(parts[7])]+[span(m) for n,m,_ in installed if not n.startswith('1_')])
     print(f'X +/-{upper:.2f}, flange +/-{flange_x:.2f}, D435 clearance {-flange_x-camera:.4f}')
-    assert upper<=28.00001 and flange_x<=29.50001 and -flange_x-camera>=12.4-1e-5
-    # The smallest perimeter is at the top. Check segments, not just bounds.
-    rim=flange_section(.6)
+    assert (GEARBOX_X,GEARBOX_Y,RAIL_X,TCP_Z)==(62,128,19.5,138.5)
+    assert np.allclose([upper,flange_x],[31,31]) and -max(upper,flange_x)-camera>=10.5
+    rim=flange_section()
     edge=np.roll(rim,-1,axis=0)-rim
     for center in C(0,0,FLANGE_PCD/2,6):
         t=np.clip(((center-rim)*edge).sum(1)/(edge*edge).sum(1),0,1)
         assert np.linalg.norm(rim+t[:,None]*edge-center,axis=1).min()>=FLANGE_CBORE_D/2+1-1e-7
-    # The nominal seating outline excludes the extra material near the PCD.
-    seat=md.CrossSection(R(-28.9,-33.4,28.9,33.4,5.4,25))
+    seat=md.CrossSection(rim)
     base=np.asarray(parts[1].vertices)
     foot=base[base[:,2]==8,:2]
     assert (md.CrossSection.hull_points(foot)-seat).is_empty()
     assert not overlaps(parts[1],mesh(box(-22,-22.5,22,22.5,8,Z_BAY_TOP)))
+    for portal in (box(-32,-14,32,14,8,60),box(-11,-65,11,65,8,60)):
+        assert not overlaps(parts[1],mesh(portal))
     hardware={n:m for n,m,_ in installed}
     drive=['NEMA17_42_40','X42S_V2.0B','X42S_X','X42S_Y','pilot','D_shaft']
     for n in drive:
@@ -690,10 +706,10 @@ def verify(parts,installed,refs):
     bearing=hardware['S685-2RS']
     engagement=min(tip,bearing.get_max_bound()[2])-bearing.get_min_bound()[2]
     cap=parts[4].get_max_bound()[2]
-    rail_gap=hardware['MGN9_120_1'].get_max_bound()[2]-cap
-    assert np.allclose([gap,engagement,tip,rail_gap],[1.5,5,82.5,.5])
+    rail_gap=hardware['MGN9_120_1'].get_max_bound()[2]-tip
+    assert np.allclose([gap,engagement,tip,tip-cap,rail_gap,parts[5].get_min_bound()[2]-tip],[1.5,5,82.5,3.2,2.5,6])
     assert not overlaps(parts[0],parts[1])
-    print(f'Motor + plugs clear: bottom {gap:g}, bearing {engagement:g}, rail above cap {rail_gap:g}, TCP {TCP_Z:g}')
+    print(f'Motor + plugs clear: bottom {gap:g}, bearing {engagement:g}, rail above shaft {rail_gap:g}, TCP {TCP_Z:g}')
     assert np.allclose(refs[-1][1].get_axis_aligned_bounding_box().get_extent(),80)
     rack_mesh,cover_mesh,bridge_mesh,apple,straight=parts[3:]
     blocks=[m for n,m,_ in installed if n.startswith(('MGN9C_1','wiper_1'))]
@@ -703,17 +719,17 @@ def verify(parts,installed,refs):
     v=np.asarray(rack_mesh.vertices)
     post=v[v[:,2]>85,:2]
     for part,bounds in zip(parts,[(0,10),(8,73),(65.1,72.7),(65.3,92.3),
-                                  (71.4,84.5),(88.5,103.5),(94.2,162.5),(94.2,143.5)]):
+                                  (71.4,79.3),(88.5,103.5),(94.2,162.5),(94.2,143.5)]):
         assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]],bounds)
-    assert np.allclose(cover_mesh.get_max_bound(),[28,64,84.5])
-    assert np.allclose(cover_mesh.get_min_bound(),[-28,-64,71.4])
+    assert np.allclose(cover_mesh.get_max_bound(),[31,64,79.3])
+    assert np.allclose(cover_mesh.get_min_bound(),[-31,-64,71.4])
     for f in (apple,straight):
         assert np.allclose([f.get_min_bound()[0],f.get_max_bound()[0]],[-12.8,12.8])
-    rim_plan=11-math.hypot(RAIL_X+4.5-17,60-53)
+    rim_plan=11-math.hypot(RAIL_X+4.5-20,60-53)
     print(f'Rail corner rim {rim_plan:.5f} plan, {rim_plan-1.8:.5f} at top')
     assert rim_plan>1.8
-    assert np.allclose([post.min(0),post.max(0)],[[-3.2,35],[3.2,42]])
-    assert np.isclose(SLOT[:,0].max()-post[:,0].max(),1.2)
+    assert np.allclose([post.min(0),post.max(0)],[[-5,35],[5,43.5]])
+    assert np.allclose([SLOT[:,0].min(),SLOT[:,0].max()],[-6,6])
     assert np.count_nonzero(np.isclose(rack_outline()[:,0],10.65))==24
     # Screen vertices before checking the full triangle surfaces.
     for model in (bridge_mesh,apple):
@@ -723,8 +739,8 @@ def verify(parts,installed,refs):
     assert not overlaps(apple,refs[-1][1])
     bv=np.asarray(bridge_mesh.vertices)
     block_x=min(m.get_min_bound()[0] for m in blocks)
-    assert np.isclose(2*block_x,15) and abs(post[:,0]).max()<block_x
-    assert np.isclose(bv[:,0].min(),-16) and np.isclose(bv[:,0].max(),27.5)
+    assert np.isclose(2*block_x,19) and block_x-SLOT[:,0].max()>=3
+    assert np.isclose(bv[:,0].min(),-16) and np.isclose(bv[:,0].max(),29.5)
     # Convex half planes include rounded corners. Linear translations attain
     # their worst clearance at a travel endpoint.
     def margin(poly,points):
@@ -735,7 +751,7 @@ def verify(parts,installed,refs):
     for d,a,g in [(Y_DELTA_CLOSED,39,.4),(0,80,41.4),(Y_DELTA_OPEN,106,67.4)]:
         end=60-hi-d
         bridge_gap=2*(bv[:,1].min()+d)
-        assert end>=.5 and bridge_gap>=2.4
+        assert bv[:,1].max()+d<=60 and end>=.5 and bridge_gap>=2.4
         slot=margin(SLOT,post+[0,d])
         assert slot>=1-1e-7 and margin(CAVITY,rack_outline()+[0,d])>0
         assert np.isclose(2*(cup(TCP_Z)+d),a)
@@ -744,6 +760,9 @@ def verify(parts,installed,refs):
         # Check every pair with overlapping bounding boxes, including
         # purchased hardware. The two finger sets are mutually exclusive.
         items=assembly(parts,d)
+        items.extend(check_fasteners(d))
+        assert sum('_bolt_' in n or n.startswith('M4x55_') for n,_,_ in items)==40
+        assert sum('_nut_' in n for n,_,_ in items)==18
         items.extend(p for p in assembly(parts,d,True) if p[0].startswith('8_'))
         for (n,m,_),(other,f,_) in itertools.combinations(items,2):
             if n.startswith('7_') and other.startswith('8_'):
@@ -763,6 +782,7 @@ def verify(parts,installed,refs):
     # circle for the conservative central bearing separation.
     slot_wall=RAIL_X-SLOT[:,0].max()-5.7/2
     bearing_wall=min(math.hypot(x,y) for x,y in RAIL)-5.7/math.sqrt(3)-11.15/2
+    assert min(abs(x) for x,y in CLAMPS)-3-SLOT[:,0].max()>=1.5
     assert min(slot_wall,bearing_wall)>=2
     print(f'Fruit to socket {clear:.6f}, nut walls {slot_wall:.2f} / {bearing_wall:.2f}')
     # Both tooth profiles are constant across the entire engagement height.
@@ -805,8 +825,8 @@ def verify(parts,installed,refs):
         scene=o3d.t.geometry.RaycastingScene()
         scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(part))
         return scene.cast_rays(o3d.core.Tensor(np.float32(rays)))['t_hit'].numpy()
-    relief=hit(cover_mesh,[[0,0,tip,0,0,1]])[0]
-    assert np.isclose(relief,1.1,atol=1e-5)
+    assert np.isinf(hit(cover_mesh,[[0,0,72,0,0,1]])[0])
+    assert np.isclose(hit(cover_mesh,[[4,0,72,0,0,1]])[0],6)
     assert np.allclose(hit(parts[1],[[x,y,7,0,0,1] for x,y in MOUNTS]),52.6)
     rays=[]
     for x,y in MOUNTS:
@@ -816,19 +836,19 @@ def verify(parts,installed,refs):
             dist=np.maximum(0,np.maximum(m.get_min_bound()[:2]-[x,y],[x,y]-m.get_max_bound()[:2]))
             assert np.linalg.norm(dist)-3.8>=1.5
         sign=np.sign(x)
-        rays.extend([[x,y,53,sign,0,0],[30*sign,y,53,-sign,0,0],
+        rays.extend([[x,y,53,sign,0,0],[33*sign,y,53,-sign,0,0],
                      [x+3*sign,y,53,0,0,1],[x+3*sign,y,53,0,0,-1]])
         # Test the complete insertion sweep of a 7 AF nut before motor installation.
         h=C(0,0,7/math.sqrt(3),6)[:,::-1]
-        path=[(14*sign,23*np.sign(y)),(x,23*np.sign(y)),(x,y)]
+        path=[(7*sign,23*np.sign(y)),(x,23*np.sign(y)),(x,y)]
         for a,b in zip(path,path[1:]):
             sweep=md.CrossSection.hull_points(np.vstack([h+a,h+b]))
             assert not overlaps(parts[1],mesh(sweep.extrude(3.2).translate((0,0,51.7))))
     depths=hit(parts[1],rays).reshape(-1,4)
     assert np.allclose(depths,[3.6,2,2.2,1.5]),depths
-    wall=(30-MOUNT_X-depths[:,:2].sum(1)).min()
-    assert wall>=1.3
-    print(f'4 collars and M4x55 paths clear, nut wall {wall:.3f}, shaft relief {relief:.3f}')
+    wall=(33-MOUNT_X-depths[:,:2].sum(1)).min()
+    assert wall>=2.2
+    print(f'4 collars and M4x55 paths clear, nut wall {wall:.3f}, shaft above cover {tip-cap:.3f}')
     check_bores(parts[1],corners(15.5,15.5),1.69,59,74)
     check_bores(parts[1],corners(15.5,15.5),2.99,74,62.21)
     seats=74-hit(parts[1],[[x+2,y,74,0,0,-1] for x,y in corners(15.5,15.5)])
@@ -856,6 +876,7 @@ def verify(parts,installed,refs):
         check_bores(m,[(M,98.75)],2.03,-16,16,0)
 
 def write_stls(parts):
+    total=0.
     STL_DIR.mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory() as tmp:
         path=Path(tmp)/'part.stl'
@@ -877,6 +898,8 @@ def write_stls(parts):
             if not dest.exists() or dest.read_bytes()!=path.read_bytes():
                 shutil.copyfile(path,dest)
             print(name,'watertight, manifold',len(check.triangles))
+            total+=check.get_volume()*(2 if name.endswith('_x2') else 1)
+    print(f'12 prints: {total/1000:.2f} cm^3')
 
     # Retire only the previous release's eight known names after successful export.
     for prefix,name in zip(('01','02','04','05','03','06','07a','07b'),NAMES):
@@ -1019,7 +1042,7 @@ def previews(parts,items,refs):
     views=[]
     for label,caption,d,general in [
         ('A    弧指全开   /   106 mm','7 号弧指    R42.5 曲面   ·   42-40 + X42S_V2.0B   ·   轨端余量 0.55 mm',13,False),
-        ('B    弧指全闭   /   39 mm','7 号    TCP 距法兰 138.5 mm   ·   滑块横向间隙 15.00 mm',-20.5,False),
+        ('B    弧指全闭   /   39 mm','7 号    TCP 距法兰 138.5 mm   ·   滑块横向间隙 19.00 mm',-20.5,False),
         ('C    直指全闭   /   0.4 mm','8 号    平行齿面   ·   90° 横向 V 槽',-20.5,True),
         ('D    直指全开   /   67.4 mm','8 号    夹持面高 30 mm   ·   单侧移动 33.5 mm',13,True)]:
         views.append((label,caption,assembly(parts,d,general),(334,-8,117),(0,0,89),up))
@@ -1028,9 +1051,9 @@ def previews(parts,items,refs):
          close,(-153,103,203),(0,45,99),up),
         ('F    传动俯视   /   双齿条','模数 1.5   ·   压力角 20°   ·   3 号齿轮 16 齿 / 4 号齿条 12 齿   ·   移除 5 号顶盖和导轨',
          top,(0,0,261),(0,0,67),(1,0,0)),
-        ('G    中心驱动   /   全闭','X = 0   ·   双槽宽 8.8 mm   ·   两榫靠近中央轴承座',
+        ('G    中心驱动   /   全闭','X = 0   ·   双槽宽 12 mm   ·   两榫靠近中央轴承座',
          drive_view(Y_DELTA_CLOSED),(0,0,271),(0,0,81),(1,0,0)),
-        ('H    中心驱动   /   全开','轨距 35 mm   ·   榫至槽端 1 mm   ·   桥板和手指已移除',
+        ('H    中心驱动   /   全开','轨距 39 mm   ·   榫至槽端 1 mm   ·   桥板和手指已移除',
          drive_view(Y_DELTA_OPEN),(0,0,271),(0,0,81),(1,0,0))])
     sheet('rm65_v4_dualrail_details.png','极限位置   /   快换与传动',views,720)
 

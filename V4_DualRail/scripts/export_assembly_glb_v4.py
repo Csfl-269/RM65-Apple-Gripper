@@ -13,9 +13,7 @@ import build_apple_gripper_v4 as bag
 
 def preview_geometry(name, mesh):
     # Decimation returns a new mesh. Leave the printable parts and hardware intact.
-    if name.startswith("7_apple_finger"):
-        mesh = mesh.simplify_quadric_decimation(64_000)
-    elif name.startswith("8_general_finger"):
+    if name.startswith(("7_apple_finger", "8_general_finger")):
         mesh = mesh.simplify_quadric_decimation(40_000)
 
     # Test area at the precision actually written to the GLB.
@@ -64,7 +62,9 @@ def preview_geometry(name, mesh):
     lengths = np.linalg.norm(norms, axis=1)
     if not np.all(lengths > 0):
         raise ValueError(f"{name}: invalid preview normals")
-    tris = indices.astype("<u2" if len(verts) <= 65535 else "<u4")
+    if len(verts) > 65535:
+        raise ValueError(f"{name}: too many vertices for uint16 indices")
+    tris = indices.astype("<u2")
     return verts, (norms / lengths[:, None]).astype("<f4"), tris
 
 
@@ -108,7 +108,7 @@ def write_pbr_glb(parts, path: Path):
         bv_idx = len(buffer_views)
         buffer_views.append({"buffer": 0, "byteOffset": idx_off, "byteLength": tris.nbytes, "target": 34963})
         acc_idx = len(accessors)
-        accessors.append({"bufferView": bv_idx, "componentType": 5123 if tris.itemsize == 2 else 5125, "count": len(tris), "type": "SCALAR"})
+        accessors.append({"bufferView": bv_idx, "componentType": 5123, "count": len(tris), "type": "SCALAR"})
 
         mat_id = len(materials)
         materials.append({
@@ -161,16 +161,18 @@ def write_pbr_glb(parts, path: Path):
 
 if __name__ == "__main__":
     models = bag.prints()
-    refs = bag.references()
+    assert bag.RAIL_X == 19.5
     for mode in ("apple", "general"):
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
             if name.startswith("4_"):
                 vertices = np.asarray(part.vertices)
                 post = vertices[vertices[:, 2] > 72.7 + 1e-5, 0]
-                assert np.allclose([post.min(), post.max()], [-3.2, 3.2])
+                assert np.allclose([post.min(), post.max()], [-5, 5])
             elif name.startswith("MGN9_"):
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
-        parts += refs if mode=="apple" else refs[:-1]
+        if mode == "apple":
+            parts.append(("apple_80mm", bag.make_apple_mesh(), bag.make_mat((.84,.105,.085),.02,.34)))
+        assert not any(n.startswith(("rm65_wrist_", "d435_")) for n,_,_ in parts)
         path = bag.OUT_DIR / f"rm65_{mode}_gripper_v4_assembly.glb"
         write_pbr_glb([(n,m,c["rgb"],c["metallic"],c["roughness"]) for n,m,c in parts], path)

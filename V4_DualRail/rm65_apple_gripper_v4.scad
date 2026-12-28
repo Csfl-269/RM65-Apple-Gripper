@@ -1,12 +1,12 @@
 // V4 DualRail | millimetres | 40 screws | 12 M3 nuts + 6 M4 nuts
 general=false;
 gap=general ? 41.4 : 80;
-shaft=22.5; // 2 mm pilot + 20.5 mm exposed shaft
+shaft=22.5; // Tip Z=82.5, 3.2 above the flat cover
 show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=17.5; // Center drive slots and both rack tenons at X=0
+rail_x=19.5; // Center drive slots and both rack tenons at X=0
 d=(gap-(general ? 41.4 : 80))/2;
 angle=180/16+d/12*180/PI;
 assert(M+d>=11.49999 && M+d<=45.00001);
@@ -26,14 +26,16 @@ module rail(){
 module block(){
   for(i=[-1,0,1]) color(i==0 ? "SlateGray" : "SeaGreen")
     difference(){
-      translate([0,M+i*12.45,84.5]) cube([20,i==0 ? 20.9 : 4,8],center=true);
+      translate([0,M+i*12.45,0]) rotate([90,0,0])
+        linear_extrude(height=i==0 ? 20.9 : 4,center=true)
+          polygon([[-10,80.5],[10,80.5],[10,88],[9.5,88.5],[-9.5,88.5],[-10,88]]);
       box(-4.65,4.65,M-21,M+21,80,85.15);
       for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,82.5,89,2.5);
     }
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-for(x=[-23,23],y=[-28,28]) translate([x,y,0]) color("Silver") {
+for(x=[-24.5,24.5],y=[-28,28]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
     drill(0,0,0.2,4.2,7);
