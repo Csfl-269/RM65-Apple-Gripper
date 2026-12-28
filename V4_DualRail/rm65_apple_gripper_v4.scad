@@ -6,7 +6,7 @@ show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=16.5; // 33 pitch, 13 corridor, 7.6 x 10.5 tenons in 9.6 slots
+rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 10.5 tenons in 9.2 slots
 d=(gap-(general ? 41.4 : 80))/2;
 angle=180/16+d/12*180/PI;
 assert(M+d>=11.49999 && M+d<=45.00001);
@@ -35,10 +35,11 @@ module block(){
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-// 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..65
-// 59 x 63 base, 59 x 132 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face.
-// Both finger sets included: 12 prints, 271.65 cm³.
-for(x=[-20.4,20.4],y=[-26.3,26.3]) translate([x,y,0]) color("Silver") {
+// 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..73
+// 57 x 63 base, 57 x 132 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face.
+// RM65-6FB Ø57.0 wrist, 1.0 ears inside arches. D435 gaps 13.40 body / 12.40 ears.
+// Both finger sets included: 12 prints, 260.06 cm³.
+for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
     drill(0,0,0.2,4.2,7);
@@ -78,7 +79,7 @@ if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
   color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
   // Bottom-up M3x14, tip 0.5 below the rail seat.
-  for(x=[-20.5,20.5],y=[-61.5,61.5]) translate([x,y,0]) color("Silver") {
+  for(x=[-23,23],y=[-61.3,61.3]) translate([x,y,0]) color("Silver") {
     drill(0,0,64,78,3);
     difference(){
       drill(0,0,61,64,5.5);
