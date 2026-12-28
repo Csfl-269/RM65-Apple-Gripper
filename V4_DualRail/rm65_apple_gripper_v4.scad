@@ -35,26 +35,33 @@ module block(){
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-for(x=[-24.5,24.5],y=[-28,28]) translate([x,y,0]) color("Silver") {
-  drill(0,0,4.2,59.2,4);
+// 4 x M4×60, top-entry AF7 nuts in the Z=65 floor
+for(x=[-20,20],y=[-28.2,28.2]) translate([x,y,0]) color("Silver") {
+  drill(0,0,4.5,64.5,4);
   difference(){
-    drill(0,0,0.2,4.2,7);
-    drill(0,0,0,2.2,3/cos(30),$fn=6);
+    drill(0,0,0.5,4.5,7);
+    drill(0,0,0,2.5,3/cos(30),$fn=6);
   }
   difference(){
-    rotate([0,0,30]) drill(0,0,51.5,54.7,7/cos(30),$fn=6);
-    drill(0,0,51,55,4.1);
+    rotate([0,0,30]) drill(0,0,61.2,64.4,7/cos(30),$fn=6);
+    drill(0,0,61,65,4.1);
   }
 }
 color("WhiteSmoke") import("STL/2_motor_gearbox_body.stl");
 // X42S_V2.0B (PLC + RS485) + 42-40, 52 mm bay
-color("SeaGreen") box(-19.5,19.5,-19.5,19.5,9.5,20);
-color("Ivory") {
+module chamfered(r,z,Z){
+  a=r-4.5;
+  translate([0,0,z]) linear_extrude(height=Z-z)
+    polygon([[r,a],[a,r],[-a,r],[-r,a],[-r,-a],[-a,-r],[a,-r],[r,-a]]);
+}
+color("SeaGreen") chamfered(19.5,9.5,20);
+color("Black") box(-12,-6.25,19.5,24,10.5,19.5);
+color("FireBrick") {
   box(19.5,23.5,-11.25,11.25,10.5,19.5);
   box(-6.25,6.25,19.5,24,10.5,19.5);
 }
 color("DimGray") difference(){
-  box(-21.15,21.15,-21.15,21.15,20,60);
+  chamfered(21.15,20,60);
   for(x=[-15.5,15.5],y=[-15.5,15.5]) drill(x,y,52,61,2.5);
 }
 color("Silver") {

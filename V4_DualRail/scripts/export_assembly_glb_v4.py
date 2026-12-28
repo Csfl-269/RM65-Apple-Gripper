@@ -65,7 +65,10 @@ def preview_geometry(name, mesh):
     if len(verts) > 65535:
         raise ValueError(f"{name}: too many vertices for uint16 indices")
     tris = indices.astype("<u2")
-    return verts, (norms / lengths[:, None]).astype("<f4"), tris
+    unit = (norms / lengths[:, None]).astype("<f4")
+    assert np.allclose(np.linalg.norm(unit, axis=1), 1, atol=1e-6)
+    assert tris.size % 3 == 0 and tris.max() < len(verts)
+    return verts, unit, tris
 
 
 def write_pbr_glb(parts, path: Path):
@@ -147,7 +150,7 @@ def write_pbr_glb(parts, path: Path):
         json_bytes += b" "
 
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunks)
-    if total_len >= 8 * 1024**2:
+    if total_len >= 5 * 1024**2:
         raise ValueError(f"{path.name} exceeds preview budget ({total_len} bytes)")
     with path.open("wb") as f:
         f.write(struct.pack("<III", 0x46546C67, 2, total_len))
