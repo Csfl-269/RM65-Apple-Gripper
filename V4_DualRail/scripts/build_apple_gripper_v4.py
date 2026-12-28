@@ -21,8 +21,9 @@ FLANGE_CBORE_D = 8.0
 FLANGE_CENTER_D = 16.0
 FLANGE_THICK = 8.0
 
-MOUNT_X = 20.
-MOUNT_Y = 28.2
+BASE_X, BASE_Y = 29.5, 31.5
+MOUNT_X, MOUNT_Y = 20.4, 26.3
+
 MOD = 1.5
 Z_TEETH = 16
 ALPHA_DEG = 20.0
@@ -192,8 +193,9 @@ def fillet_poly(points,radii,inset=0):
     return np.array(out)
 
 def flange_section(d=0):
-    x=GEARBOX_X/2
-    return R(-x+d,-34+d,x-d,34-d,6-d,25)
+    x,y=BASE_X,BASE_Y
+    return R(-x+d,-y+d,x-d,y-d,6-d,25)
+
 
 def flange():
     levels=[(1-math.cos(t),flange_section(1-math.sin(t))) for t in np.linspace(0,math.pi/2,17)]
@@ -204,7 +206,7 @@ def flange():
         ring=C(x,y,3.8,96)
         p+=loft([(7.9,ring),(9.7,ring),(10,C(x,y,3.5,96))])
     p=drill(p,pts+MOUNTS,FLANGE_M4_D,-1,11)
-    return mesh(drill(drill(p,pts,FLANGE_CBORE_D,3.8,9),MOUNTS,7.6,-1,4.5))
+    return mesh(drill(drill(p,pts,FLANGE_CBORE_D,3.8,9),MOUNTS,7.6,-1,4.2))
 
 def deck(d):
     x,y=GEARBOX_X/2-d,GEARBOX_Y/2-d
@@ -223,11 +225,22 @@ def chamfered(r,cut=4.5):
 def housing():
     # R6 tangent arcs joined by their common tangent. Keep the plan corners
     # circular through the flare instead of collapsing them at the roof.
-    angle=math.atan2(19,10)
-    levels=[(8,34)]
-    for z,y,start,end in [(44,40,0,angle),(54,59,angle,math.pi/2)]:
+    angle=math.atan2(59-BASE_Y-6,10)
+    levels=[(8,BASE_Y)]
+    for z,y,start,end in [(44,BASE_Y+6,0,angle),(54,59,angle,math.pi/2)]:
         levels.extend((z+6*math.sin(t),y-6*math.cos(t)) for t in np.linspace(start,end,33))
-    shell=loft((z,R(-31,-y,31,y,6,25)) for z,y in levels)
+    # Opposing R6 arcs in X meet at Z=52, tangent to both vertical walls.
+    half=(GEARBOX_X/2-BASE_X)/2
+    dz=math.sqrt(half*(12-half))
+    zs,ys=zip(*levels)
+    def section(z):
+        h=max(0,dz-abs(z-52))
+        rise=6-math.sqrt(36-h*h)
+        x=BASE_X+rise if z<=52 else GEARBOX_X/2-rise
+        y=np.interp(z,zs,ys)
+        return R(-x,-y,x,y,6,25)
+    shell=loft((z,section(z)) for z in sorted(set(zs).union(np.linspace(52-dz,52+dz,33))))
+
     shell-=prism(chamfered(22),7,61)
     shell-=prism(R(-15,-11,15,40,9,33),-32,32,'x')
     shell-=prism(R(-10,-12,60,12,0),-65,65,'y')
@@ -247,7 +260,7 @@ def body():
     p+=housing()
     p=drill(drill(p,MOUNTS,7.9,7,10.2),MOUNTS,4.4,7,62)
     for x,y in MOUNTS:
-        p-=prism(C(0,0,7.2/math.sqrt(3),6)[:,::-1]+[x,y],61.2,66)
+        p-=prism(C(0,0,7.2/math.sqrt(3),6)[:,::-1]+[x,y],55.8,66)
     return mesh(p)
 
 def cover():
@@ -349,16 +362,14 @@ def finger_profile(top,d):
                       neck(M-7.8,cup(116.5),116.5,d,slope,bow=.25)[::-1],(M-7.8,103.5)))
 
 def straight_profile(top,d):
+    # Blend the R5.5 back corners into a flat 0.8 mm land at the contact edge.
     y=M-11.3
     a=np.linspace(0,math.pi/2,49)
     spine=np.c_[y+4-d+4*np.cos(a),top-4+4*np.sin(a)]
-    # The remaining top land is 8-2*d-4-lip_r. Keep it positive
-    # even at the outermost slice where both edges have rolled in.
-    lip_r=1.5-.25*d
-    lip=np.c_[y+d+lip_r*(1-np.sin(a)),top-lip_r*(1-np.cos(a))]
-    return np.vstack((ROOT,neck(M+7.8,y+8,121.5,-d),(y+8-d,121.5),spine,lip,
-                      (y+d,132.5-d),(y+3,129.5),(y+d,126.5+d),
-                      (y+d,113.5),neck(M-7.8,y,113.5,d)[::-1],(M-7.8,103.5)))
+    t=np.linspace(1,0,33)[1:]
+    crown=np.c_[y+.8+(3.2-d)*t,143.5-(143.5-top)*t*t*(3-2*t)]
+    return np.vstack((ROOT,neck(M+7.8,y+8,121.5,-d),(y+8-d,121.5),spine,
+                      crown,(y,143.5),(y,113.5),neck(M-7.8,y,113.5,0)[::-1],(M-7.8,103.5)))
 
 def finger(profile,height,r):
     # Sample both circular corners by angle, including the side tangency.
@@ -373,10 +384,7 @@ def finger(profile,height,r):
         layers.append((x,section))
     layers.insert(0,(0.,layers[0][1]))
     solid=loft(layers).rotate((90,0,90))-cross(4.3,-14,14)
-    if profile is straight_profile:
-        y=M-11.3
-        for z in (116.5,118.5,120.5,122.5,124.5,134.5):
-            solid-=prism([(y-1,z-1.5),(y+.5,z),(y-1,z+1.5)],-10,10,'x')
+
     # Simplify before mirroring so both sides retain the same facets.
     half=mesh(solid.simplify(.00001))
     x=np.asarray(half.vertices)[:,0]
@@ -625,11 +633,11 @@ def assembly(parts,delta=0,general=False):
     shaft=prism(C(0,0,2.5,128),z,tip)-box(2,-3,3,3,tip-18,tip+1)
     add('D_shaft',rotate(mesh(shaft),angle),STEEL,.8)
     for i,(x,y) in enumerate(MOUNTS):
-        rod=prism(C(x,y,2,64),4.5,64.5)+prism(C(x,y,3.5,64),.5,4.5)
-        rod-=prism(C(x,y,3/math.sqrt(3),6),0,2.5)
-        nut=prism(C(0,0,7/math.sqrt(3),6)[:,::-1]+[x,y],61.2,64.4)
-        add(f'M4x60_{i}',mesh(rod),STEEL,.8)
-        add(f'M4_nut_{i}',mesh(drill(nut,[(x,y)],4.1,61,65)),STEEL,.8)
+        rod=prism(C(x,y,2,64),4.2,59.2)+prism(C(x,y,3.5,64),.2,4.2)
+        rod-=prism(C(x,y,3/math.sqrt(3),6),0,2.2)
+        nut=prism(C(0,0,7/math.sqrt(3),6)[:,::-1]+[x,y],55.8,59.0)
+        add(f'M4x55_{i}',mesh(rod),STEEL,.8)
+        add(f'M4_nut_{i}',mesh(drill(nut,[(x,y)],4.1,55,60)),STEEL,.8)
     for i,(x,y) in enumerate(CLAMPS):
         bolt=prism(C(x,y,1.25,64),67.7,73)+prism(C(x,y,1.5,64),73,75.7)
         bolt+=prism(C(x,y,2.75,64),75.7,78.7)
@@ -679,9 +687,10 @@ def verify(parts,installed,refs):
         return abs(np.asarray(m.vertices)[:,0]).max()
     flange_x=span(parts[0])
     upper=max([span(parts[7])]+[span(m) for n,m,_ in installed if not n.startswith('1_')])
-    print(f'X +/-{upper:.2f}, flange +/-{flange_x:.2f}, D435 clearance {-flange_x-camera:.4f}')
+    print(f'X +/-{upper:.2f}, flange +/-{flange_x:.2f}, D435 clearance flange {-flange_x-camera:.4f}, deck {-upper-camera:.4f}')
     assert (GEARBOX_X,GEARBOX_Y,RAIL_X,TCP_Z)==(62,128,17.5,138.5)
-    assert np.allclose([upper,flange_x],[31,31]) and np.isclose(-max(upper,flange_x)-camera,10.9,atol=.001)
+    assert np.allclose([upper,flange_x],[31,29.5])
+    assert np.allclose([-upper-camera,-flange_x-camera],[10.9,12.4],atol=.001)
     rim=flange_section()
     edge=np.roll(rim,-1,axis=0)-rim
     for center in C(0,0,FLANGE_PCD/2,6):
@@ -690,6 +699,7 @@ def verify(parts,installed,refs):
     seat=md.CrossSection(rim)
     base=np.asarray(parts[1].vertices)
     foot=base[base[:,2]==8,:2]
+    assert np.allclose(np.ptp(foot,axis=0),[59,63]) and np.allclose(np.ptp(np.asarray(parts[0].vertices)[:,:2],axis=0),[59,63])
     assert (md.CrossSection.hull_points(foot)-seat).is_empty()
     assert not overlaps(parts[1],mesh(prism(chamfered(21.65,4.5+.5*(2-math.sqrt(2))),8,Z_BAY_TOP)))
     for portal in (box(-32,-15,32,15,8,31),box(-12,-65,12,65,8,60)):
@@ -723,6 +733,12 @@ def verify(parts,installed,refs):
     assert np.allclose(cover_mesh.get_min_bound(),[-31,-64,71.4])
     for f in (apple,straight):
         assert np.allclose([f.get_min_bound()[0],f.get_max_bound()[0]],[-12.8,12.8])
+    triangles=np.asarray(straight.vertices)[np.asarray(straight.triangles)]
+    face=triangles[np.all(abs(triangles[:,:,1]-20.7)<1e-6,axis=1)]
+    assert np.allclose([face.min((0,1)),face.max((0,1))],[[-12.8,20.7,113.5],[12.8,20.7,143.5]])
+    area=np.cross(face[:,1]-face[:,0],face[:,2]-face[:,0])[:,1].sum()/2
+    assert np.isclose(area,-25.6*30,atol=1e-5,rtol=0)
+    print('Flat jaw 25.6 x 30 at Y=20.7, base and waist 59 x 63')
     assert CLAMPS==corners(26.4,59)
     for x,y in CLAMPS:
         assert abs(x)-3-RAIL_X-4.6>=1.2
@@ -767,7 +783,7 @@ def verify(parts,installed,refs):
         # purchased hardware. The two finger sets are mutually exclusive.
         items=assembly(parts,d)
         items.extend(check_fasteners(d))
-        assert sum('_bolt_' in n or n.startswith('M4x60_') for n,_,_ in items)==40
+        assert sum('_bolt_' in n or n.startswith('M4x55_') for n,_,_ in items)==40
         assert sum('_nut_' in n for n,_,_ in items)==18
         items.extend(p for p in assembly(parts,d,True) if p[0].startswith('8_'))
         for (n,m,_),(other,f,_) in itertools.combinations(items,2):
@@ -821,13 +837,14 @@ def verify(parts,installed,refs):
     # After fastening the flange, feed the tie rods past the installed wrist.
     # Circumscribe the head, including the space between the radial test rays.
     feeds=[mesh(prism(C(x,y,3.5/math.cos(math.pi/96),96),-60,0)) for x,y in MOUNTS]
+    assert all(any(n.startswith(prefix) for n,_,_ in refs) for prefix in ('rm65_wrist_', 'd435_'))
     for name,ref,_ in refs:
         if name.startswith(('rm65_wrist_', 'd435_')):
             check_bores(ref,MOUNTS,3.5,0,-60)
             assert not any(ref.is_intersecting(feed) for feed in feeds),name
     check_bores(parts[0],pcd+MOUNTS,2.19,-1,11)
     check_bores(parts[0],pcd,3.99,9,3.81)
-    check_bores(parts[0],MOUNTS,3.79,-1,4.49)
+    check_bores(parts[0],MOUNTS,3.79,-1,4.19)
     check_bores(parts[1],MOUNTS,3.94,7,10.19)
     check_bores(parts[1],MOUNTS,2.19,7,65)
     def hit(part,rays):
@@ -838,11 +855,11 @@ def verify(parts,installed,refs):
         # Check the entire flat lintel, including the black cable side.
         rays=[[x,sign*y,8,0,0,1] for x in (-11.99,-5,0,6.25,11.99) for y in (24,34,59)]
         assert np.allclose(hit(parts[1],rays),52)
-        for x,y,w,top in [(30*sign,0,11.25,40),(0,30*sign,6.25,60)]:
+        for x,y,w,top in [(28*sign,0,11.25,40),(0,30*sign,6.25,60)]:
             heights=8+hit(parts[1],[[x+(u if y else 0),y+(u if x else 0),8,0,0,1] for u in (-w,0,w)])
             assert np.isclose(heights[1],top) and min(heights)-19.5>=15,heights
             print(f'Portal ({x},{y}) ceiling {top}, plug margin {min(heights)-19.5:.3f}')
-    assert np.allclose(hit(parts[0],[[32,0,z,-1,0,0] for z in (.5,1,7)]),[2-math.sqrt(.75),1,1],atol=.002)
+    assert np.allclose(hit(parts[0],[[32,0,z,-1,0,0] for z in (.5,1,7)]),[3.5-math.sqrt(.75),2.5,2.5],atol=.002)
     # Compare the entire wall above the floor, including the transverse bolt relief.
     wall=top_round(lambda d:R(-16+d,M-10.2+d,16-d,M+13-d,3-d,25),94,103.5,1.5)
     wall=(wall^box(13,M-8,16,M+8,94,104))-cross(4.3,-17,17)-cross(7.4,14.8,17)
@@ -853,23 +870,27 @@ def verify(parts,installed,refs):
     assert np.isinf(hit(cover_mesh,[[0,0,72,0,0,1]])[0])
     assert np.isclose(hit(cover_mesh,[[4,0,72,0,0,1]])[0],6)
     assert np.isinf(hit(parts[1],[[x,y,7,0,0,1] for x,y in MOUNTS])).all()
-    assert np.allclose(hit(parts[0],[[x+3,y,-1,0,0,1] for x,y in MOUNTS]),5.5)
+    assert np.allclose(hit(parts[0],[[x+3,y,-1,0,0,1] for x,y in MOUNTS]),5.2)
     for i,(x,y) in enumerate(MOUNTS):
         web=min(math.hypot(x-a,y-b) for a,b in pcd)-4-3.8
-        assert web>=2.5 and 34-abs(y)-3.8>=1.6
+        assert web>=1.5 and BASE_Y-abs(y)-3.8>=1.3
         for n in drive:
             m=hardware[n]
             dist=np.maximum(0,np.maximum(m.get_min_bound()[:2]-[x,y],[x,y]-m.get_max_bound()[:2]))
-            assert np.linalg.norm(dist)-3.95>=3
+            assert np.linalg.norm(dist)-3.95>=1
         pocket=C(0,0,7.2/math.sqrt(3),6)[:,::-1]+[x,y]
-        assert margin(CAVITY,pocket)>=.95-1e-7
-        assert not overlaps(parts[1],mesh(prism(pocket,61.2,74)))
-        assert np.isclose(hit(parts[1],[[x+3,y,74,0,0,-1]])[0],12.8)
-        rod,nut=hardware[f'M4x60_{i}'],hardware[f'M4_nut_{i}']
+        assert abs(pocket[:,0]).max()<=24 and margin(CAVITY,pocket)>=.55-1e-7
+        # Check the full 1 mm wall, including corners next to the chamfered bay.
+        bore=md.CrossSection(_ensure_ccw(pocket))
+        wall=(bore.offset(1.001,md.JoinType.Round,2,96)-bore).extrude(9.2).translate((0,0,55.8))
+        assert (wall-solid(parts[1])).volume()<1e-7
+        assert not overlaps(parts[1],mesh(prism(pocket,55.8,74)))
+        assert np.isclose(hit(parts[1],[[x+3,y,74,0,0,-1]])[0],18.2)
+        rod,nut=hardware[f'M4x55_{i}'],hardware[f'M4_nut_{i}']
         end=rod.get_max_bound()[2]
-        assert np.allclose([rod.get_min_bound()[2],end,nut.get_min_bound()[2],nut.get_max_bound()[2]],[.5,64.5,61.2,64.4])
-        assert end+.3<65 and 65-end>=.5 and rack_mesh.get_min_bound()[2]-end>=.8-1e-7
-    print(f'4 M4x60 paths clear, PCD web {web:.3f}, nut land 0.95, tip Z {end}')
+        assert np.allclose([rod.get_min_bound()[2],end,nut.get_min_bound()[2],nut.get_max_bound()[2]],[.2,59.2,55.8,59.0])
+        assert np.allclose([65-end,rack_mesh.get_min_bound()[2]-end],[5.8,6.1])
+    print(f'4 M4x55 paths clear, PCD web {web:.3f}, nut land 0.55, chute wall >=1, tip Z {end}')
     check_bores(parts[1],corners(15.5,15.5),1.69,59,74)
     check_bores(parts[1],corners(15.5,15.5),2.99,74,62.01)
     seats=74-hit(parts[1],[[x+2,y,74,0,0,-1] for x,y in corners(15.5,15.5)])
@@ -939,7 +960,7 @@ def exploded(items):
         x=y=z=0
         side=np.sign(m.get_center()[1])
         if n.startswith('1_'): z=-46
-        elif n.startswith('M4x60'): z=-58
+        elif n.startswith('M4x55'): z=-58
         elif n.startswith('M4_nut_'): z=19
         elif n.startswith('3_'): z=37
         elif n.startswith('4_'): x,y,z=side*23,side*35,54
@@ -1052,9 +1073,9 @@ def previews(parts,items,refs):
     sheet('rm65_v4_dualrail_assembly.png','双指快换夹爪   /   总成与分解',[
         ('A    苹果模式   ·   Ø80 mm','RM65 腕部与 D435   /   42-40 + X42S_V2.0B   /   TCP 距法兰 138.5 mm   /   总行程 67 mm',
          items+refs,(-450,268,226),(-20,0,44),up),
-        ('B    轴向分解   ·   40 颗螺钉','7 号 橙色弧指   /   8 号 黄色直指   /   四面插座与无螺钉驱动榫',
+        ('B    轴向分解   ·   40 颗螺钉','7 号 橙色弧指   /   8 号 黄色直指   /   59 × 63 mm 底座   /   4 根 M4×55 拉杆',
          panel,None,None,None)],1170)
-    top=[p for p in items if p[0].startswith(('2_','3_','4_','M4_nut_','M4x60_'))]
+    top=[p for p in items if p[0].startswith(('2_','3_','4_','M4_nut_','M4x55_'))]
     def drive_view(delta):
         return [p for p in assembly(parts,delta)
                 if p[0].startswith(('2_','3_','4_','5_','MGN9','wiper'))]
@@ -1071,7 +1092,7 @@ def previews(parts,items,refs):
     for label,caption,d,general in [
         ('A    弧指全开   /   106 mm','7 号弧指    R42.5 曲面   ·   42-40 + X42S_V2.0B   ·   轨端余量 0.55 mm',13,False),
         ('B    弧指全闭   /   39 mm','7 号    TCP 距法兰 138.5 mm   ·   滑块横向间隙 15.00 mm',-20.5,False),
-        ('C    直指全闭   /   0.4 mm','8 号    平行齿面   ·   90° 横向 V 槽',-20.5,True),
+        ('C    直指全闭   /   0.4 mm','8 号    平面夹持   ·   25.6 × 30 mm 直角边',-20.5,True),
         ('D    直指全开   /   67.4 mm','8 号    夹持面高 30 mm   ·   单侧移动 33.5 mm',13,True)]:
         views.append((label,caption,assembly(parts,d,general),(334,-8,117),(0,0,89),up))
     views.extend([

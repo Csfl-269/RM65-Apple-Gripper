@@ -35,16 +35,18 @@ module block(){
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-// 4 x M4×60, top-entry AF7 nuts in the Z=65 floor
-for(x=[-20,20],y=[-28.2,28.2]) translate([x,y,0]) color("Silver") {
-  drill(0,0,4.5,64.5,4);
+// 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..65
+// 59 x 63 mm base and lower housing. Jaw 8 has a flat 25.6 x 30 mm face.
+// Both finger sets included: 12 prints, 277.24 cm³.
+for(x=[-20.4,20.4],y=[-26.3,26.3]) translate([x,y,0]) color("Silver") {
+  drill(0,0,4.2,59.2,4);
   difference(){
-    drill(0,0,0.5,4.5,7);
-    drill(0,0,0,2.5,3/cos(30),$fn=6);
+    drill(0,0,0.2,4.2,7);
+    drill(0,0,0,2.2,3/cos(30),$fn=6);
   }
   difference(){
-    rotate([0,0,30]) drill(0,0,61.2,64.4,7/cos(30),$fn=6);
-    drill(0,0,61,65,4.1);
+    rotate([0,0,30]) drill(0,0,55.8,59.0,7/cos(30),$fn=6);
+    drill(0,0,55,60,4.1);
   }
 }
 color("WhiteSmoke") import("STL/2_motor_gearbox_body.stl");

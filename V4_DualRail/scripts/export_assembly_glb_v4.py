@@ -13,7 +13,8 @@ import build_apple_gripper_v4 as bag
 
 def preview_geometry(name, mesh):
     # Decimation returns a new mesh. Leave the printable parts and hardware intact.
-    if name.startswith(("7_apple_finger", "8_general_finger")):
+    # Preserve the straight jaw's full contact rectangle and sharp edges.
+    if name.startswith("7_apple_finger"):
         mesh = mesh.simplify_quadric_decimation(40_000)
 
     # Test area at the precision actually written to the GLB.
