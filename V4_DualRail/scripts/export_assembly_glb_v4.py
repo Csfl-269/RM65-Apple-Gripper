@@ -161,18 +161,18 @@ def write_pbr_glb(parts, path: Path):
 
 if __name__ == "__main__":
     models = bag.prints()
-    assert bag.RAIL_X == 19.5
+    assert bag.RAIL_X == 17.5
     for mode in ("apple", "general"):
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
             if name.startswith("4_"):
                 vertices = np.asarray(part.vertices)
                 post = vertices[vertices[:, 2] > 72.7 + 1e-5, 0]
-                assert np.allclose([post.min(), post.max()], [-5, 5])
+                assert np.allclose([post.min(), post.max()], [-4.5, 4.5])
             elif name.startswith("MGN9_"):
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
         if mode == "apple":
             parts.append(("apple_80mm", bag.make_apple_mesh(), bag.make_mat((.84,.105,.085),.02,.34)))
-        assert not any(n.startswith(("rm65_wrist_", "d435_")) for n,_,_ in parts)
+        assert not any(n.startswith(("rm65_", "d435_")) for n,_,_ in parts)
         path = bag.OUT_DIR / f"rm65_{mode}_gripper_v4_assembly.glb"
         write_pbr_glb([(n,m,c["rgb"],c["metallic"],c["roughness"]) for n,m,c in parts], path)

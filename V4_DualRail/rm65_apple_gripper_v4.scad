@@ -6,7 +6,7 @@ show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=19.5; // Center drive slots and both rack tenons at X=0
+rail_x=17.5; // Center drive slots and both rack tenons at X=0
 d=(gap-(general ? 41.4 : 80))/2;
 angle=180/16+d/12*180/PI;
 assert(M+d>=11.49999 && M+d<=45.00001);
@@ -68,6 +68,14 @@ color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m15_z16.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
   color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
+  for(x=[-26.4,26.4],y=[-59,59]) color("Silver") {
+    drill(x,y,67.7,73,2.5);
+    drill(x,y,73,75.7,3);
+    difference(){
+      drill(x,y,75.7,78.7,5.5);
+      drill(x,y,77.2,79,2.5/cos(30),$fn=6);
+    }
+  }
   for(x=[-rail_x,rail_x]) translate([x,0,0]) color("Silver") rail();
 }
 for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
