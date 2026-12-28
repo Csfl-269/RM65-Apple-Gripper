@@ -1,4 +1,4 @@
-// V4 DualRail | millimetres | 40 screws | 12 M3 nuts + 2 M4 nuts
+// V4 DualRail | millimetres | 40 screws | 12 M3 nuts + 6 M4 nuts
 general=false;
 gap=general ? 41.4 : 80;
 shaft=22.5; // 2 mm pilot + 20.5 mm exposed shaft
@@ -16,45 +16,56 @@ module box(x,X,y,Y,z,Z) {translate([x,y,z]) cube([X-x,Y-y,Z-z]);}
 module drill(x,y,z,Z,D) {translate([x,y,z]) cylinder(h=Z-z,d=D);}
 module rail(){
   difference(){
-    box(-4.5,4.5,-60,60,86,92.5);
+    box(-4.5,4.5,-60,60,78.5,85);
     for(y=[-50:20:50]){
-      drill(0,y,85,93,3.4);
-      drill(0,y,89,93,6);
+      drill(0,y,78,86,3.4);
+      drill(0,y,81.5,86,6);
     }
   }
 }
 module block(){
   for(i=[-1,0,1]) color(i==0 ? "SlateGray" : "SeaGreen")
     difference(){
-      translate([0,M+i*12.45,92]) cube([20,i==0 ? 20.9 : 4,8],center=true);
-      box(-4.65,4.65,M-21,M+21,87,92.65);
-      for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,90,97,2.5);
+      translate([0,M+i*12.45,84.5]) cube([20,i==0 ? 20.9 : 4,8],center=true);
+      box(-4.65,4.65,M-21,M+21,80,85.15);
+      for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,82.5,89,2.5);
     }
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
+for(x=[-23,23],y=[-28,28]) translate([x,y,0]) color("Silver") {
+  drill(0,0,4.2,59.2,4);
+  difference(){
+    drill(0,0,0.2,4.2,7);
+    drill(0,0,0,2.2,3/cos(30),$fn=6);
+  }
+  difference(){
+    rotate([0,0,30]) drill(0,0,51.5,54.7,7/cos(30),$fn=6);
+    drill(0,0,51,55,4.1);
+  }
+}
 color("WhiteSmoke") import("STL/2_motor_gearbox_body.stl");
-// X42S_V2.0B (PLC + RS485) + 42-40, 53 mm bay
-color("SeaGreen") box(-19.5,19.5,-19.5,19.5,10.5,21);
+// X42S_V2.0B (PLC + RS485) + 42-40, 52 mm bay
+color("SeaGreen") box(-19.5,19.5,-19.5,19.5,9.5,20);
 color("Ivory") {
-  box(19.5,23.5,-11.25,11.25,11.5,20.5);
-  box(-6.25,6.25,19.5,24,11.5,20.5);
+  box(19.5,23.5,-11.25,11.25,10.5,19.5);
+  box(-6.25,6.25,19.5,24,10.5,19.5);
 }
 color("DimGray") difference(){
-  box(-21.15,21.15,-21.15,21.15,21,61);
-  for(x=[-15.5,15.5],y=[-15.5,15.5]) drill(x,y,53,62,2.5);
+  box(-21.15,21.15,-21.15,21.15,20,60);
+  for(x=[-15.5,15.5],y=[-15.5,15.5]) drill(x,y,52,61,2.5);
 }
 color("Silver") {
-  difference(){drill(0,0,61,63,22);drill(0,0,60,64,5.2);}
+  difference(){drill(0,0,60,62,22);drill(0,0,59,63,5.2);}
   rotate([0,0,angle]) difference(){
-    drill(0,0,61,61+shaft,5);
-    box(2,3,-3,3,61+shaft-18,62+shaft);
+    drill(0,0,60,60+shaft,5);
+    box(2,3,-3,3,60+shaft-18,61+shaft);
   }
 }
 color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m15_z16.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
-  color("Silver") difference(){drill(0,0,79,84,11);drill(0,0,78,85,5/cos(180/$fn));}
+  color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
   for(x=[-rail_x,rail_x]) translate([x,0,0]) color("Silver") rail();
 }
 for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
@@ -66,4 +77,4 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
     else color("DarkOrange") import("STL/7_apple_finger_curved_x2.stl");
   }
 }
-if(show_fruit && !general && gap>=80) color("FireBrick") translate([0,0,149]) sphere(d=80);
+if(show_fruit && !general && gap>=80) color("FireBrick") translate([0,0,138.5]) sphere(d=80);
