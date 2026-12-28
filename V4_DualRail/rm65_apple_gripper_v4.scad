@@ -1,4 +1,4 @@
-// V4 DualRail | millimetres | 40 screws | 12 M3 nuts + 6 M4 nuts
+// V4 DualRail | millimetres | 40 screws | 16 M3 nuts + 6 M4 nuts
 general=false;
 gap=general ? 41.4 : 80;
 shaft=22.5; // Tip Z=82.5, 3.2 above the flat cover
@@ -6,7 +6,7 @@ show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=17.5; // Center drive slots and both rack tenons at X=0
+rail_x=16.5; // 33 pitch, 13 corridor, 7.6 x 10.5 tenons in 9.6 slots
 d=(gap-(general ? 41.4 : 80))/2;
 angle=180/16+d/12*180/PI;
 assert(M+d>=11.49999 && M+d<=45.00001);
@@ -36,8 +36,8 @@ module block(){
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
 // 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..65
-// 59 x 63 mm base and lower housing. Jaw 8 has a flat 25.6 x 30 mm face.
-// Both finger sets included: 12 prints, 277.24 cm³.
+// 59 x 63 base, 59 x 132 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face.
+// Both finger sets included: 12 prints, 271.65 cm³.
 for(x=[-20.4,20.4],y=[-26.3,26.3]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
@@ -77,12 +77,16 @@ color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m15_z16.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
   color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
-  for(x=[-26.4,26.4],y=[-59,59]) color("Silver") {
-    drill(x,y,67.7,73,2.5);
-    drill(x,y,73,75.7,3);
+  // Bottom-up M3x14, tip 0.5 below the rail seat.
+  for(x=[-20.5,20.5],y=[-61.5,61.5]) translate([x,y,0]) color("Silver") {
+    drill(0,0,64,78,3);
     difference(){
-      drill(x,y,75.7,78.7,5.5);
-      drill(x,y,77.2,79,2.5/cos(30),$fn=6);
+      drill(0,0,61,64,5.5);
+      drill(0,0,60,62.5,2.5/cos(30),$fn=6);
+    }
+    difference(){
+      drill(0,0,75.4,77.8,5.5/cos(30),$fn=6);
+      drill(0,0,75,78,3.1);
     }
   }
   for(x=[-rail_x,rail_x]) translate([x,0,0]) color("Silver") rail();

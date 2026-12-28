@@ -165,14 +165,14 @@ def write_pbr_glb(parts, path: Path):
 
 if __name__ == "__main__":
     models = bag.prints()
-    assert bag.RAIL_X == 17.5
+    assert bag.RAIL_X == 16.5
     for mode in ("apple", "general"):
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
             if name.startswith("4_"):
                 vertices = np.asarray(part.vertices)
                 post = vertices[vertices[:, 2] > 72.7 + 1e-5, 0]
-                assert np.allclose([post.min(), post.max()], [-4.5, 4.5])
+                assert np.allclose([post.min(), post.max()], [-3.8, 3.8])
             elif name.startswith("MGN9_"):
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
         if mode == "apple":
