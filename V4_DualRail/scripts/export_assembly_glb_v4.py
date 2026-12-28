@@ -11,6 +11,61 @@ sys.dont_write_bytecode = True
 import build_apple_gripper_v4 as bag
 
 
+def preview_geometry(name, mesh):
+    # Decimation returns a new mesh. Leave the printable parts and hardware intact.
+    if name.startswith("7_apple_finger"):
+        mesh = mesh.simplify_quadric_decimation(64_000)
+    elif name.startswith("8_general_finger"):
+        mesh = mesh.simplify_quadric_decimation(40_000)
+
+    # Test area at the precision actually written to the GLB.
+    verts = np.asarray(mesh.vertices, dtype="<f4")
+    faces = np.asarray(mesh.triangles)
+    points = verts[faces].astype(np.float64)
+    cross = np.cross(points[:, 1] - points[:, 0], points[:, 2] - points[:, 0])
+    area = np.linalg.norm(cross, axis=1)
+    keep = area > 0
+    if not keep.any() or not np.isfinite(area).all():
+        raise ValueError(f"{name}: invalid preview geometry")
+    faces, points = faces[keep], points[keep]
+    normals = cross[keep] / area[keep, None]
+
+    # Pair the two directed uses of each manifold edge by sorted endpoint IDs.
+    # Each corner starts in its own smoothing group. Join matching endpoints
+    # only across smooth edges, so separate fans at a vertex stay separate.
+    corners = np.arange(faces.size).reshape(-1, 3)
+    edges = np.stack((corners, np.roll(corners, -1, axis=1)), axis=-1).reshape(-1, 2)
+    ids = faces.ravel()[edges]
+    keys = ids.min(axis=1).astype(np.int64) * len(verts) + ids.max(axis=1)
+    order = keys.argsort()
+    starts = np.flatnonzero(np.r_[True, np.diff(keys[order]) != 0, True])
+    first = starts[:-1][np.diff(starts) == 2]
+    a, b = order[first], order[first + 1]
+    smooth = (ids[a, 0] == ids[b, 1]) & (
+        np.sum(normals[a // 3] * normals[b // 3], axis=1) >= np.cos(np.radians(30))
+    )
+    left, right = edges[a[smooth]].ravel(), edges[b[smooth], ::-1].ravel()
+    group = corners.ravel().copy()
+    while True:
+        x, y = group[left], group[right]
+        if np.array_equal(x, y):
+            break
+        np.minimum.at(group, np.maximum(x, y), np.minimum(x, y))
+        group = group[group]
+
+    # Weight by corner angle to avoid bias from long, thin CAD triangles.
+    roots, indices = np.unique(group, return_inverse=True)
+    verts = verts[faces.ravel()[roots]]
+    u = np.roll(points, 1, axis=1) - points
+    v = np.roll(points, -1, axis=1) - points
+    angles = np.arctan2(area[keep, None], np.sum(u * v, axis=2))
+    norms = np.zeros((len(verts), 3))
+    np.add.at(norms, indices, (normals[:, None] * angles[:, :, None]).reshape(-1, 3))
+    lengths = np.linalg.norm(norms, axis=1)
+    if not np.all(lengths > 0):
+        raise ValueError(f"{name}: invalid preview normals")
+    tris = indices.astype("<u2" if len(verts) <= 65535 else "<u4")
+    return verts, (norms / lengths[:, None]).astype("<f4"), tris
 
 
 def write_pbr_glb(parts, path: Path):
@@ -22,19 +77,11 @@ def write_pbr_glb(parts, path: Path):
         if rem:
             bin_chunks.extend(b"\x00" * (4 - rem))
 
+    print(f"{path.name}\n{'part':34} {'triangles in -> out':>19}  {'vertices':>9}  {'bytes':>10}")
     for name, mesh, rgb, metallic, roughness in parts:
-        verts = np.asarray(mesh.vertices, dtype=np.float32)
-        indices = np.asarray(mesh.triangles, dtype=np.uint32)
-        if name.startswith(("apple_", "rm65_", "d435_")):
-            mesh.compute_vertex_normals()
-            norms = np.asarray(mesh.vertex_normals, dtype=np.float32)
-            tris = indices.ravel()
-        else:
-            # Preserve sharp edges at deck, rail, tooth and counterbore boundaries.
-            mesh.compute_triangle_normals()
-            verts = verts[indices.ravel()]
-            norms = np.repeat(np.asarray(mesh.triangle_normals, dtype=np.float32), 3, axis=0)
-            tris = np.arange(len(verts), dtype=np.uint32)
+        verts, norms, tris = preview_geometry(name, mesh)
+        size = verts.nbytes + norms.nbytes + tris.nbytes
+        print(f"{name:34} {len(mesh.triangles):8} -> {len(tris)//3:7}  {len(verts):9}  {size:10}")
 
         pad4()
         pos_off = len(bin_chunks)
@@ -61,7 +108,7 @@ def write_pbr_glb(parts, path: Path):
         bv_idx = len(buffer_views)
         buffer_views.append({"buffer": 0, "byteOffset": idx_off, "byteLength": tris.nbytes, "target": 34963})
         acc_idx = len(accessors)
-        accessors.append({"bufferView": bv_idx, "componentType": 5125, "count": len(tris), "type": "SCALAR"})
+        accessors.append({"bufferView": bv_idx, "componentType": 5123 if tris.itemsize == 2 else 5125, "count": len(tris), "type": "SCALAR"})
 
         mat_id = len(materials)
         materials.append({
@@ -100,13 +147,15 @@ def write_pbr_glb(parts, path: Path):
         json_bytes += b" "
 
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunks)
+    if total_len >= 8 * 1024**2:
+        raise ValueError(f"{path.name} exceeds preview budget ({total_len} bytes)")
     with path.open("wb") as f:
         f.write(struct.pack("<III", 0x46546C67, 2, total_len))
         f.write(struct.pack("<II", len(json_bytes), 0x4E4F534A))
         f.write(json_bytes)
         f.write(struct.pack("<II", len(bin_chunks), 0x004E4942))
         f.write(bin_chunks)
-    print(f"Wrote {path} ({total_len/1024:.1f} KB, {len(nodes_json)} parts)")
+    print(f"Wrote {path} ({total_len:,} bytes, {total_len/1024**2:.2f} MiB, {len(nodes_json)} parts)")
 
 
 
