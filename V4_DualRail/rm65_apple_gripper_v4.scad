@@ -6,7 +6,8 @@ show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 10.5 tenons in 9.2 slots
+rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 9.0 tenons in 9.2 slots (|Y| 13.5-58.0)
+// Pocket back wall 2.85 mm. Cover top R1.4, gearbox overhang bottom R1.5.
 d=(gap-(general ? 41.4 : 80))/2;
 angle=180/16+d/12*180/PI;
 assert(M+d>=11.49999 && M+d<=45.00001);
@@ -38,7 +39,7 @@ color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
 // 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..73
 // 57 x 63 base, 57 x 132 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face with square edges and R5.5 upper corners in XZ.
 // Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
-// Both finger sets included: 12 prints, 259.84 cm³.
+// Both finger sets included: 12 prints, 259.63 cm³.
 for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){

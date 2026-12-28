@@ -128,9 +128,9 @@ RAIL_X=16.0
 RAIL=[(s*RAIL_X,y) for s in SIGNS for y in ROWS]
 CLAMPS=corners(23.0,61.3)
 BLOCK=[(x,M+y) for x in (RAIL_X-7.5,RAIL_X+7.5) for y in (-5,5)]
-SLOT=R(-4.6,13.5,4.6,59.5,1.8,33)
+SLOT=R(-4.6,13.5,4.6,58.0,1.8,33)
 def tenon(d=0):
-    return R(-3.6-d,35-d,3.6+d,45.5+d,1+d,33)
+    return R(-3.6-d,35-d,3.6+d,44.0+d,1+d,33)
 
 POST=tenon()
 
@@ -255,7 +255,7 @@ def housing():
     shell-=prism(R(-10,-12,60,12,0),-65,65,'y')
     return shell
 
-CAVITY_X,CAVITY_Y=23.35,58.85
+CAVITY_X,CAVITY_Y=23.35,57.8
 CAVITY=R(-CAVITY_X,-CAVITY_Y,CAVITY_X,CAVITY_Y,6.5,33)
 SEAT=md.CrossSection(R(-26.8,-64.5,26.8,64.5,3.5,33))
 for x,y in MOUNTS:
@@ -264,8 +264,25 @@ for x,y in CLAMPS:
     notch=R(abs(x)-3,abs(y)-3,30,68,3,25)*np.sign([x,y])
     SEAT-=md.CrossSection(_ensure_ccw(notch))
 
+TOP_R, BOTTOM_R = 1.4, 1.5
+
+def gearbox_deck():
+    # At the housing roof the R5.5 plan corners start at |Y| = 53 - 5.5.
+    # Ease the side inset to zero there, keeping the motor walls flush.
+    def section(d):
+        a,b,c,e=np.split(deck(d),4)
+        y=np.linspace(47.5,54.5,29)
+        t=(y-47.5)/7
+        side=np.c_[BASE_X-d*t*t*(3-2*t),y]
+        right=np.vstack((side[::-1]*[1,-1],side))
+        return np.vstack((a,right,b,c,-right,e))
+    r=BOTTOM_R
+    levels=[(60+r*(1-math.sin(t)),section(r*(1-math.cos(t))))
+            for t in np.linspace(math.pi/2,0,17)]
+    return loft(levels+[(73,section(0))])
+
 def body():
-    p=prism(deck(0),60,73)-prism(CAVITY,65,74)-SEAT.extrude(2.8).translate((0,0,71.2))
+    p=gearbox_deck()-prism(CAVITY,65,74)-SEAT.extrude(2.8).translate((0,0,71.2))
     p=drill(drill(p,CLAMPS,6,59,64),CLAMPS,3.4,64,74)
     p=drill(p,[(0,0)],22.6,59,66)
     motor=corners(15.5,15.5)
@@ -277,7 +294,7 @@ def body():
     return mesh(p)
 
 def cover():
-    p=prism(deck(0),73,79.3)
+    p=top_round(deck,73,79.3,TOP_R)
     lip=SEAT.offset(-.2,md.JoinType.Miter)-md.CrossSection(CAVITY)
     p+=lip.extrude(1.6).translate((0,0,71.4))
     for x in (-RAIL_X,RAIL_X):
@@ -304,7 +321,7 @@ def rack_outline():
     def half(x):
         return PITCH/4-.11+(x-PITCH_R)*math.tan(math.radians(ALPHA_DEG))
     # Follow the R6.5 cavity corner at full opening.
-    p=list(fillet_poly([[RACK_X_BACK,-22.5],[RACK_X_BACK,45.5],[10,45.5]],[0,6.15,0])[:-1])
+    p=list(fillet_poly([[RACK_X_BACK,-22.5],[RACK_X_BACK,44.0],[10,44.0]],[0,6.15,0])[:-1])
     p.extend(POST[len(POST)//2:])
     # Blend both corners within the 0.26 mm gap above the last root.
     for k in reversed(range(12)):
@@ -780,8 +797,8 @@ def verify(parts,installed,refs):
     for x,y in CLAMPS:
         assert (md.CrossSection(C(x,y,2.6,96))^md.CrossSection(CAVITY)).is_empty()
         assert (md.CrossSection(C(x,y,4.7,96))-md.CrossSection(deck(0))).is_empty()
-    assert np.allclose([post.min(0),post.max(0)],[[-3.6,35],[3.6,45.5]])
-    assert np.allclose([SLOT.min(0),SLOT.max(0)],[[-4.6,13.5],[4.6,59.5]])
+    assert np.allclose([post.min(0),post.max(0)],[[-3.6,35],[3.6,44.0]])
+    assert np.allclose([SLOT.min(0),SLOT.max(0)],[[-4.6,13.5],[4.6,58.0]])
     assert np.count_nonzero(np.isclose(rack_outline()[:,0],10.65))==24
     # Screen vertices before checking the full triangle surfaces.
     for model in (bridge_mesh,apple):
@@ -800,6 +817,15 @@ def verify(parts,installed,refs):
         normals=np.c_[-edges[:,1],edges[:,0]]
         normals/=np.linalg.norm(normals,axis=1)[:,None]
         return ((points[:,None]-poly)*normals).sum(2).min()
+    pocket=bv[(abs(bv[:,0])<4) & (abs(bv[:,2]-92.5)<1e-6),:2]
+    assert np.allclose([pocket.min(0),pocket.max(0)],[[-3.75,34.85],[3.75,44.15]])
+    back=bv[:,1].max()-pocket[:,1].max()
+    assert back>=2.80 and TOP_R>=1.3 and BOTTOM_R>=1.4
+    # Minimum flat land over every hex edge and the full circular bore.
+    top_land=min(margin(deck(TOP_R),C(x,y,5.7/math.sqrt(3),6)) for x,y in CLAMPS)
+    bottom_land=margin(deck(BOTTOM_R),np.array(CLAMPS))-3
+    assert min(top_land,bottom_land)>0
+    print(f'POST 7.2 x 9.0, bridge back {back:.2f}, R{TOP_R}/{BOTTOM_R} flat lands {top_land:.3f}/{bottom_land:.3f}')
     gap=CAVITY[:,0].max()-v[:,0].max()
     assert np.isclose(gap,.35) and np.isclose(BASE_X-CAVITY_X,5.15)
     assert np.isclose(RACK_X_BACK-(PITCH_R+1.25*MOD),9.125)
@@ -887,6 +913,17 @@ def verify(parts,installed,refs):
         scene=o3d.t.geometry.RaycastingScene()
         scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(part))
         return scene.cast_rays(o3d.core.Tensor(np.float32(rays)))['t_hit'].numpy()
+    # Probe both ends and both long edges of the finished meshes.
+    for part,r,z,direction in [(cover_mesh,TOP_R,79.3,1),(parts[1],BOTTOM_R,60,-1)]:
+        rays=[]
+        for t in np.linspace(0,math.pi/2,17)[1:-1]:
+            inset=r*(1-math.cos(t))
+            h=z-direction*r*(1-math.sin(t))
+            for sign in SIGNS:
+                rays.append([0,sign*(67-inset),h,0,-sign,0])
+                for y in (-57,57):
+                    rays.append([sign*(29.5-inset),y,h,-sign,0,0])
+        assert np.allclose(hit(part,rays),1,atol=.0001)
     for sign in SIGNS:
         # Check the entire flat lintel.
         rays=[[x,sign*y,8,0,0,1] for x in (-11.99,-5,0,6.25,11.99) for y in (24,34,59)]
@@ -1160,7 +1197,7 @@ def previews(parts,items,refs):
         ('D    直指全开   /   67.4 mm','8 号    夹持面高 30 mm   ·   单侧移动 33.5 mm',13,True)]:
         views.append((label,caption,assembly(parts,d,general),(334,-8,117),(0,0,89),up))
     views.extend([
-        ('E    6 号桥板正反面   /   单栓快换','M4 六角止转槽   ·   封顶榫窝   ·   4 号一体榫 7.2 × 10.5 mm',
+        ('E    6 号桥板正反面   /   单栓快换','M4 六角止转槽   ·   封顶榫窝   ·   4 号一体榫 7.2 × 9.0 mm   ·   榫窝后壁 2.85 mm',
          close,(-153,103,203),(0,45,99),up),
         ('F    传动俯视   /   双齿条','模数 1.5   ·   压力角 20°   ·   3 号齿轮 16 齿 / 4 号齿条 12 齿   ·   移除 5 号顶盖和导轨',
          top,(0,0,261),(0,0,67),(1,0,0)),
