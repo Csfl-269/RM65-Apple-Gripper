@@ -118,7 +118,7 @@ if __name__ == "__main__":
         for name, part, _ in parts:
             if name.startswith("4_"):
                 vertices = np.asarray(part.vertices)
-                post = vertices[vertices[:, 2] > 68, 0]
+                post = vertices[vertices[:, 2] > 68 + bag.DZ, 0]
                 assert np.allclose([post.min(), post.max()], [-3.2, 3.2])
             elif name.startswith("MGN9_"):
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
