@@ -197,19 +197,23 @@ def fillet_poly(points,radii,inset=0):
 
 def flange_section(d=0):
     x,y=BASE_X,BASE_Y
-    corners=R(-x+d,-y+d,x-d,y-d,5.5-d,25).reshape(4,-1,2)
-    # R5 ear and reverse R8 share a normal. Offset both about fixed
-    # centres for the R1 roll. Tangent facets preserve the full bore rim.
-    a=math.acos(12/13)
-    step=a/16
-    t=np.arange(.5,16)*step
-    cap=[FLANGE_PCD/2,0]+(5-d)/math.cos(step/2)*np.c_[np.cos(t),np.sin(t)]
-    t=np.linspace(a,0,25)
-    blend=[x+8,5]-(8+d)*np.c_[np.cos(t),np.sin(t)]
-    half=np.vstack((cap,blend))
-    assert np.all(np.diff(half[:,1])>0) and np.all(np.diff(half[:,0])<=0)
-    side=np.vstack((half[::-1]*[1,-1],half))
-    return np.vstack((corners[0],side,corners[1],corners[2],-side,corners[3]))
+    return R(-x+d,-y+d,x-d,y-d,5.5-d,25)
+
+
+def scallop():
+    # R3 centre lies one radius inside the side and R4+R3 from the bolt.
+    x,r,f=FLANGE_PCD/2,FLANGE_CBORE_D/2,3.
+    dx=BASE_X-f-x
+    a=math.acos(dx/(r+f))
+    cy=(r+f)*math.sin(a)
+    t=np.linspace(a-math.pi,0,49)
+    flare=[BASE_X-f,cy]+f*np.c_[np.cos(t),np.sin(t)]
+    # Circumscribe R4 with tangent facets to retain 0.50 clearance between vertices.
+    step=(math.pi-a)/64
+    t=a+(np.arange(64)+.5)*step
+    arc=[x,0]+r/math.cos(step/2)*np.c_[np.cos(t),np.sin(t)]
+    half=np.vstack((arc[::-1],flare,[BASE_X+1,cy]))
+    return np.vstack((half[::-1]*[1,-1],half))
 
 
 def flange():
@@ -221,7 +225,10 @@ def flange():
         ring=C(x,y,3.8,96)
         p+=loft([(7.9,ring),(9.7,ring),(10,C(x,y,3.5,96))])
     p=drill(p,pts+MOUNTS,FLANGE_M4_D,-1,11)
-    return mesh(drill(drill(p,pts,FLANGE_CBORE_D,3.8,9),MOUNTS,7.6,-1,4.2))
+    for sign in SIGNS:
+        p-=prism(sign*scallop(),3.8,9)
+    p=drill(p,[pts[i] for i in (1,2,4,5)],FLANGE_CBORE_D,3.8,9)
+    return mesh(drill(p,MOUNTS,7.6,-1,4.2))
 
 def deck(d):
     x,y=GEARBOX_X/2-d,GEARBOX_Y/2-d
@@ -637,8 +644,6 @@ def assembly(parts,delta=0,general=False):
     add('X42S_V2.0B',mesh(prism(chamfered(19.5),rear-10.5,rear)),(.06,.4,.28))
     add('X42S_X',mesh(box(19.5,-11.25,23.5,11.25,rear-9.5,rear-.5)),(.87,.055,.045))
     add('X42S_Y',mesh(box(-6.25,19.5,6.25,24,rear-9.5,rear-.5)),(.87,.055,.045))
-    # Shared connector envelopes overlap by 1.25 mm. Split the housings at the red plug.
-    add('motor_cable',mesh(box(-12,19.5,-6.25,24,rear-9.5,rear-.5)),(.045,.045,.055))
     add('pilot',mesh(drill(prism(C(0,0,11,64),z,z+2),[(0,0)],5.2,z-1,z+3)),STEEL,.7)
     tip=z+22.5
     shaft=prism(C(0,0,2.5,128),z,tip)-box(2,-3,3,3,tip-18,tip+1)
@@ -705,25 +710,25 @@ def verify(parts,installed,refs):
     for i in (1,4):
         assert np.allclose([parts[i].get_min_bound()[0],parts[i].get_max_bound()[0]],[-28.5,28.5])
     assert upper==28.5 and -upper-camera>=13.4-1e-5
-    assert flange_x==29.5 and -flange_x-camera>=12.4-1e-5
-    fv=np.abs(np.asarray(parts[0].vertices))
-    assert fv[fv[:,0]>BASE_X,1].max()<=5
+    assert flange_x==28.5 and np.isclose(-flange_x-camera,13.4,atol=1e-5,rtol=0)
+    assert np.array_equal(parts[0].get_min_bound()[:2],[-28.5,-31.5])
+    assert np.array_equal(parts[0].get_max_bound()[:2],[28.5,31.5])
     assert MOUNTS==corners(23,26) and BASE_X-MOUNT_X==BASE_Y-MOUNT_Y==5.5
     rim=flange_section()
     edge=np.roll(rim,-1,axis=0)-rim
-    for center in C(0,0,FLANGE_PCD/2,6):
+    for center in C(0,0,FLANGE_PCD/2,6)[[1,2,4,5]]:
         t=np.clip(((center-rim)*edge).sum(1)/(edge*edge).sum(1),0,1)
         assert np.linalg.norm(rim+t[:,None]*edge-center,axis=1).min()>=FLANGE_CBORE_D/2+1-1e-7
     seat=md.CrossSection(rim)
     base=np.asarray(parts[1].vertices)
     foot=base[base[:,2]==8,:2]
-    assert np.allclose(np.ptp(foot,axis=0),[57,63]) and np.allclose(np.ptp(np.asarray(parts[0].vertices)[:,:2],axis=0),[59,63])
+    assert np.allclose(np.ptp(foot,axis=0),[57,63])
     assert (md.CrossSection.hull_points(foot)-seat).is_empty()
     assert not overlaps(parts[1],mesh(prism(chamfered(21.65,4.5+.5*(2-math.sqrt(2))),8,Z_BAY_TOP)))
     for portal in (box(-32,-15,32,15,8,31),box(-12,-65,12,65,8,60)):
         assert not overlaps(parts[1],mesh(portal))
     hardware={n:m for n,m,_ in installed}
-    drive=['NEMA17_42_40','X42S_V2.0B','X42S_X','X42S_Y','motor_cable','pilot','D_shaft']
+    drive=['NEMA17_42_40','X42S_V2.0B','X42S_X','X42S_Y','pilot','D_shaft']
     for n in drive:
         for i in (0,1):
             assert not overlaps(parts[i],hardware[n]),(n,NAMES[i])
@@ -871,14 +876,30 @@ def verify(parts,installed,refs):
         scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(part))
         return scene.cast_rays(o3d.core.Tensor(np.float32(rays)))['t_hit'].numpy()
     for sign in SIGNS:
-        # Check the entire flat lintel, including the black cable side.
+        # Check the entire flat lintel.
         rays=[[x,sign*y,8,0,0,1] for x in (-11.99,-5,0,6.25,11.99) for y in (24,34,59)]
         assert np.allclose(hit(parts[1],rays),52)
         for x,y,w,top in [(28*sign,0,11.25,40),(0,30*sign,6.25,60)]:
             heights=8+hit(parts[1],[[x+(u if y else 0),y+(u if x else 0),8,0,0,1] for u in (-w,0,w)])
             assert np.isclose(heights[1],top) and min(heights)-19.5>=15,heights
             print(f'Portal ({x},{y}) ceiling {top}, plug margin {min(heights)-19.5:.3f}')
-    assert np.allclose(hit(parts[0],[[32,0,z,-1,0,0] for z in (.5,1,7)]),[3.5-math.sqrt(.75),2.5,2.5],atol=.002)
+    plate=solid(parts[0])
+    for sign in SIGNS:
+        x=sign*24.5
+        # Full bearing annulus, excluding only the through hole.
+        support=prism(C(x,0,3.5/math.cos(math.pi/128),128),1,3.8)
+        support=drill(support,[(x,0)],4.4,0,4)
+        assert (support-plate).volume()<1e-7
+        assert np.allclose(hit(parts[0],[[x,0,z,sign,0,0] for z in (1.1,3.79)]),2.2)
+        assert np.allclose(hit(parts[0],[[32*sign,0,z,-sign,0,0] for z in (.5,1,3.79,3.81,7.99)]),
+                           [4.5-math.sqrt(.75),3.5,3.5,11.5,11.5],atol=.002)
+        assert BASE_X-abs(x)-3.5==.5 and np.isclose(BASE_X-abs(x)-2.2,1.8)
+        # Minimum distance to every edge of the extruded pocket, including chords.
+        for poly in plate.slice(6).to_polygons():
+            e=np.roll(poly,-1,axis=0)-poly
+            t=np.clip(((np.array([x,0])-poly)*e).sum(1)/(e*e).sum(1),0,1)
+            assert np.linalg.norm(poly+t[:,None]*e-[x,0],axis=1).min()>=4-1e-6
+    print('Side pockets: 1.80 wall, Z3.80 seat, D7 head clearance >=0.50')
     # Compare the entire wall above the floor, including the transverse bolt relief.
     wall=top_round(lambda d:R(-16+d,M-10.2+d,16-d,M+15-d,3-d,25),94,103.5,1.5)
     wall=(wall^box(13,M-8,16,M+8,94,104))-cross(4.3,-17,17)-cross(7.4,14.8,17)

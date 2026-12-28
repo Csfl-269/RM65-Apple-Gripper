@@ -37,8 +37,8 @@ module block(){
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
 // 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..73
 // 57 x 63 base, 57 x 132 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face.
-// RM65-6FB Ø57.0 wrist, 1.0 ears inside arches. D435 gaps 13.40 body / 12.40 ears.
-// Both finger sets included: 12 prints, 260.06 cm³.
+// Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
+// Both finger sets included: 12 prints, 259.90 cm³.
 for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
@@ -58,7 +58,6 @@ module chamfered(r,z,Z){
     polygon([[r,a],[a,r],[-a,r],[-r,a],[-r,-a],[-a,-r],[a,-r],[r,-a]]);
 }
 color("SeaGreen") chamfered(19.5,9.5,20);
-color("Black") box(-12,-6.25,19.5,24,10.5,19.5);
 color("FireBrick") {
   box(19.5,23.5,-11.25,11.25,10.5,19.5);
   box(-6.25,6.25,19.5,24,10.5,19.5);
