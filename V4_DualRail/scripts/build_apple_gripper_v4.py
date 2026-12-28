@@ -377,14 +377,12 @@ def finger_profile(top,d):
                       neck(M-7.8,cup(116.5),116.5,d,slope,bow=.25)[::-1],(M-7.8,103.5)))
 
 def straight_profile(top,d):
-    # Blend the R5.5 back corners into a flat 0.8 mm land at the contact edge.
+    # Carry the XZ arc through the full thickness. Only the spine recedes in Y.
     y=M-11.3
     a=np.linspace(0,math.pi/2,49)
     spine=np.c_[y+4-d+4*np.cos(a),top-4+4*np.sin(a)]
-    t=np.linspace(1,0,33)[1:]
-    crown=np.c_[y+.8+(3.2-d)*t,143.5-(143.5-top)*t*t*(3-2*t)]
     return np.vstack((ROOT,neck(M+7.8,y+8,121.5,-d),(y+8-d,121.5),spine,
-                      crown,(y,143.5),(y,113.5),neck(M-7.8,y,113.5,0)[::-1],(M-7.8,103.5)))
+                      (y,top),(y,113.5),neck(M-7.8,y,113.5,0)[::-1],(M-7.8,103.5)))
 
 def finger(profile,height,r):
     # Sample both circular corners by angle, including the side tangency.
@@ -395,7 +393,13 @@ def finger(profile,height,r):
     for x in xs:
         drop=5.5-math.sqrt(max(0,5.5**2-(x-7.3)**2))
         d=r-math.sqrt(max(0,r*r-max(0,x-(12.8-r))**2))
-        section=profile(height-drop,d)
+        top=height-drop
+        if profile is straight_profile:
+            # Keep the full slice inside the arc after STL rounds X and Z to float32.
+            limit=height-5.5+math.sqrt(max(0,5.5**2-(float(np.float32(x))-7.3)**2))
+            if float(np.float32(top))>limit:
+                top=float(np.nextafter(np.float32(top),np.float32(-np.inf)))
+        section=profile(top,d)
         layers.append((x,section))
     layers.insert(0,(0.,layers[0][1]))
     solid=loft(layers).rotate((90,0,90))-cross(4.3,-14,14)
@@ -756,12 +760,20 @@ def verify(parts,installed,refs):
     assert np.allclose(cover_mesh.get_min_bound(),[-28.5,-66,71.4])
     for f in (apple,straight):
         assert np.allclose([f.get_min_bound()[0],f.get_max_bound()[0]],[-12.8,12.8])
-    triangles=np.asarray(straight.vertices)[np.asarray(straight.triangles)]
+    vertices=np.asarray(straight.vertices)
+    # The XZ envelope is convex, so bounding the vertices bounds every triangle.
+    for points in (vertices,vertices.astype(np.float32).astype(float)):
+        dx=np.maximum(abs(points[:,0])-7.3,0)
+        top=138+np.sqrt(np.maximum(0,5.5**2-dx**2))
+        assert np.all(points[:,2]<=top+1e-12)
+    triangles=vertices[np.asarray(straight.triangles)]
     face=triangles[np.all(abs(triangles[:,:,1]-20.7)<1e-6,axis=1)]
     assert np.allclose([face.min((0,1)),face.max((0,1))],[[-12.8,20.7,113.5],[12.8,20.7,143.5]])
     area=np.cross(face[:,1]-face[:,0],face[:,2]-face[:,0])[:,1].sum()/2
-    assert np.isclose(area,-25.6*30,atol=1e-5,rtol=0)
-    print('Flat jaw 25.6 x 30 at Y=20.7, base and waist 57 x 63')
+    expected=25.6*30-2*5.5**2*(1-math.pi/4)
+    # The mesh approximates the two quarter circles with inscribed chords.
+    assert np.isclose(area,-expected,atol=.005,rtol=0)
+    print(f'Flat jaw 25.6 x 30, R5.5 at Y=20.7: {-area:.4f} mm^2, base and waist 57 x 63')
     assert CLAMPS==corners(23.0,61.3)
     assert all(abs(x)==MOUNT_X for x,y in CLAMPS)
     assert np.isclose(GEARBOX_Y/2-max(y for x,y in CLAMPS)-3,1.7)
@@ -1144,7 +1156,7 @@ def previews(parts,items,refs):
     for label,caption,d,general in [
         ('A    弧指全开   /   106 mm','7 号弧指    R42.5 曲面   ·   42-40 + X42S_V2.0B   ·   轨端余量 0.55 mm',13,False),
         ('B    弧指全闭   /   39 mm','7 号    TCP 距法兰 138.5 mm   ·   滑块横向间隙 12.00 mm',-20.5,False),
-        ('C    直指全闭   /   0.4 mm','8 号    平面夹持   ·   25.6 × 30 mm 直角边',-20.5,True),
+        ('C    直指全闭   /   0.4 mm','8 号    25.6 × 30 mm 平面   ·   顶角 R5.5',-20.5,True),
         ('D    直指全开   /   67.4 mm','8 号    夹持面高 30 mm   ·   单侧移动 33.5 mm',13,True)]:
         views.append((label,caption,assembly(parts,d,general),(334,-8,117),(0,0,89),up))
     views.extend([
