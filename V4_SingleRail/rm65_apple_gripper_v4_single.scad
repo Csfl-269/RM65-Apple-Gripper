@@ -1,26 +1,26 @@
 // V4 SingleRail | millimetres | 30 screws | 6 M3 nuts + 6 M4 nuts | 304 stainless
 general=false;
-gap=general ? 41.6 : 80;
-shaft=22.5; // Tip Z=82.5, 0.5 below bore ceiling
+gap=general ? 36.0 : 80;
+shaft=10; // Includes pilot. Tip Z=70, roof starts at 70.6
 show_cover=true;
 show_fruit=false;
 $fn=64;
-M=35.6;
-rows=[-60:20:60];
-// Total stroke 68 mm. 6.2 x 10 tenon, 7.8 x 46 slots.
-d=(gap-(general ? 41.6 : 80))/2;
+M=32.8;
+rows=[-50:20:50];
+// Total stroke 59.2 mm. 6.2 x 10 tenon, 7.8 x 41.6 slots.
+d=(gap-(general ? 36.0 : 80))/2;
 angle=180/14+d/8.75*180/PI;
-assert(d>=-20.60001 && d<=13.40001);
+assert(d>=-17.80001 && d<=11.80001);
 
 
 module box(x,X,y,Y,z,Z) {translate([x,y,z]) cube([X-x,Y-y,Z-z]);}
 module drill(x,y,z,Z,D) {translate([x,y,z]) cylinder(h=Z-z,d=D);}
 module rail(){
   difference(){
-    box(-4.5,4.5,-70,70,84.5,91);
+    box(-4.5,4.5,-60,60,75.5,82);
     for(y=rows){
-      drill(0,y,84,92,3.4);
-      drill(0,y,87.5,92,6);
+      drill(0,y,75,83,3.4);
+      drill(0,y,78.5,83,6);
     }
   }
 }
@@ -29,15 +29,15 @@ module block(){
     difference(){
       translate([0,M+i*12.45,0]) rotate([90,0,0])
         linear_extrude(height=i==0 ? 20.9 : 4,center=true)
-          polygon([[-10,86.5],[10,86.5],[10,94],[9.5,94.5],[-9.5,94.5],[-10,94]]);
-      box(-4.65,4.65,M-21,M+21,86,91.15);
-      for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,91.5,95,2.5);
+          polygon([[-10,77.5],[10,77.5],[10,85],[9.5,85.5],[-9.5,85.5],[-10,85]]);
+      box(-4.65,4.65,M-21,M+21,77,82.15);
+      for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,82.5,86,2.5);
     }
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-// 4 x M4×55, AF7 nuts in AF7.35 vertical pockets Z=55.8..65
-// 57 x 63 base, 57 x 148 deck and cover. Y flare ends at 63. Jaw 8 has a flat 23.0 x 30 mm face with square edges and R5.5 upper corners in XZ.
+// 4 x M4×55, AF7 nuts in AF7.35 vertical pockets Z=55.8..64.5
+// 57 x 63 base, 57 x 126 deck and cover. Y flare ends at 52. Jaw 8 has a flat 23.0 x 30 mm face with square edges and R5.5 upper corners in XZ.
 // Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
 // Both finger sets included: 12 prints.
 for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
@@ -89,35 +89,38 @@ color("Silver") {
   difference(){drill(0,0,60,62,22);drill(0,0,59,63,5.2);}
   rotate([0,0,angle]) difference(){
     drill(0,0,60,60+shaft,5);
-    box(2,3,-3,3,60+shaft-18,61+shaft);
+    box(2,3,-3,3,60+shaft-7.5,61+shaft);
   }
 }
+// Pinion hub Z=62.30..70.20. Lower OD 10 stops 0.30 mm above the pilot at rest.
+// Round relief Ø5.40 to Z=63.00, then D bore with 7.0 mm nominal shaft engagement.
+// Teeth Z=64.80..70.20, upper stop at the cover ceiling Z=70.60.
 color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m125_z14.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_singlerail_cover.stl");
   // Bottom-up M3x8, flush at Z=60.
-  for(x=[-23,23],y=[-69.3,69.3]) translate([x,y,0]) color("Silver") {
+  for(x=[-22,22],y=[-57.5,57.5]) translate([x,y,0]) color("Silver") {
     drill(0,0,63,71,3);
     difference(){
       drill(0,0,60,63,5.5);
       drill(0,0,59,61.5,2.5/cos(30),$fn=6);
     }
     difference(){
-      drill(0,0,68,70.4,5.5/cos(30),$fn=6);
+      drill(0,0,67.8,70.2,5.5/cos(30),$fn=6);
       drill(0,0,67,71,3.1);
     }
   }
   color("Silver"){
     rail();
-    for(y=[-60,60]) translate([0,y,0]){
-      drill(0,0,79.5,87.5,3);
+    for(y=[-50,50]) translate([0,y,0]){
+      drill(0,0,70.5,78.5,3);
       difference(){
-        drill(0,0,87.5,90.5,5.5);
-        drill(0,0,89,91,2.5/cos(30),$fn=6);
+        drill(0,0,78.5,81.5,5.5);
+        drill(0,0,80,82,2.5/cos(30),$fn=6);
       }
       difference(){
-        drill(0,0,79.6,82,5.5/cos(30),$fn=6);
-        drill(0,0,79,83,3.1);
+        drill(0,0,70.6,73,5.5/cos(30),$fn=6);
+        drill(0,0,70,74,3.1);
       }
     }
   }
@@ -128,7 +131,7 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
     block();
     color("RoyalBlue") import("STL/6_mgn9c_bridge_x2.stl");
     // Single M4x30 cross bolt along local X.
-    translate([0,M,105.5]) rotate([90,0,90]) color("Silver"){
+    translate([0,M,96.5]) rotate([90,0,90]) color("Silver"){
       drill(0,0,-13.7,16.3,4);
       difference(){
         drill(0,0,-17.7,-13.7,7);
@@ -139,9 +142,9 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
         drill(0,0,13,17,4.1);
       }
     }
-    for(x=[-7.5,7.5],y=[M-5,M+5]) flat_m3(x,y,97.8,94.5);
+    for(x=[-7.5,7.5],y=[M-5,M+5]) flat_m3(x,y,88.8,85.5);
     if(general) color("Gold") import("STL/8_general_finger_straight_x2.stl");
     else color("DarkOrange") import("STL/7_apple_finger_curved_x2.stl");
   }
 }
-if(show_fruit && !general && gap>=80) color("FireBrick") translate([0,0,144]) sphere(d=80);
+if(show_fruit && !general && gap>=80) color("FireBrick") translate([0,0,135]) sphere(d=80);

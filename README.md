@@ -4,7 +4,7 @@
 
 > **推荐优先打样版本**：[`V4_DualRail/`](./V4_DualRail/)（错位双轨 + 中置中心驱动 + 1–8 编号 STL + 果园防锈不锈钢清单）
 >
-> **单轨并列版本**：[`V4_SingleRail/`](./V4_SingleRail/)（140 mm 中央单轨、双 MGN9C、总行程 68 mm） · [装配说明](./V4_SingleRail/装配与采购说明_V4单轨.md) · [采购清单](./V4_SingleRail/淘宝采购清单_V4单轨.md)
+> **单轨并列版本**：[`V4_SingleRail/`](./V4_SingleRail/)（120 mm 中央单轨、双 MGN9C、总行程 59.2 mm） · [装配说明](./V4_SingleRail/装配与采购说明_V4单轨.md) · [采购清单](./V4_SingleRail/淘宝采购清单_V4单轨.md)
 
 ---
 
