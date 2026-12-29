@@ -1,16 +1,16 @@
 // V4 DualRail | millimetres | 40 screws | 16 M3 nuts + 6 M4 nuts
 general=false;
-gap=general ? 41.4 : 80;
-shaft=22.5; // Tip Z=82.5, 3.2 above the flat cover
+gap=general ? 42.4 : 80;
+shaft=22.5; // Tip Z=82.5, 4.0 above the flat cover
 show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 9.0 tenons in 9.2 slots (|Y| 13.5-58.0)
-// Pocket back wall 2.85 mm. Open rail grooves at Y=+/-66, Z=78.5. Cover top R1.4, gearbox overhang bottom R1.5.
-d=(gap-(general ? 41.4 : 80))/2;
-angle=180/16+d/12*180/PI;
-assert(M+d>=11.49999 && M+d<=45.00001);
+rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 8.5 tenons in 9.2 slots (|Y| 8.0-52.5)
+// Pocket back wall 3.15 mm. Flat rail seats Z=78.5, split Z=65, lid pins at (+/-14,+/-59.3). Cover top R1.4, gearbox overhang bottom R1.5.
+d=(gap-(general ? 42.4 : 80))/2;
+angle=180/14+d/8.75*180/PI;
+assert(M+d>=10.99999 && M+d<=45.00001);
 
 
 module box(x,X,y,Y,z,Z) {translate([x,y,z]) cube([X-x,Y-y,Z-z]);}
@@ -36,10 +36,10 @@ module block(){
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-// 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..73
-// 57 x 63 base, 57 x 132 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face with square edges and R5.5 upper corners in XZ.
+// 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..65
+// 57 x 63 base, 57 x 128 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face with square edges and R5.5 upper corners in XZ.
 // Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
-// Both finger sets included: 12 prints, 256.97 cm³.
+// Both finger sets included: 12 prints, 250.75 cm³.
 for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
@@ -74,12 +74,12 @@ color("Silver") {
     box(2,3,-3,3,60+shaft-18,61+shaft);
   }
 }
-color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m15_z16.stl");
+color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m125_z14.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
-  color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
+  color("Silver") difference(){drill(0,0,72.9,77.9,11);drill(0,0,72,79,5/cos(180/$fn));}
   // Bottom-up M3x14, tip 0.5 below the rail seat.
-  for(x=[-23,23],y=[-61.3,61.3]) translate([x,y,0]) color("Silver") {
+  for(x=[-23,23],y=[-59.3,59.3]) translate([x,y,0]) color("Silver") {
     drill(0,0,64,78,3);
     difference(){
       drill(0,0,61,64,5.5);
