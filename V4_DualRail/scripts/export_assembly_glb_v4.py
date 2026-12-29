@@ -153,6 +153,7 @@ def write_pbr_glb(parts, path: Path):
     total_len = 12 + 8 + len(json_bytes) + 8 + len(bin_chunks)
     if total_len >= 5 * 1024**2:
         raise ValueError(f"{path.name} exceeds preview budget ({total_len} bytes)")
+    assert total_len < 5 * 1024**2, total_len
     with path.open("wb") as f:
         f.write(struct.pack("<III", 0x46546C67, 2, total_len))
         f.write(struct.pack("<II", len(json_bytes), 0x4E4F534A))
@@ -170,10 +171,13 @@ if __name__ == "__main__":
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
             if name.startswith("4_"):
-                vertices = np.asarray(part.vertices)
-                post = vertices[vertices[:, 2] > 72.7 + 1e-5, 0]
-                assert np.allclose([post.min(), post.max()], [-3.6, 3.6])
+                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [65.3,72.7])
+            elif name.startswith("6_"):
+                v = np.asarray(part.vertices)
+                keel = v[v[:,2] < 88.5]
+                assert np.allclose([keel[:,0].min(),keel[:,0].max(),keel[:,2].min()], [-4.5,4.5,71.7])
             elif name.startswith("MGN9_"):
+                assert np.allclose([part.get_min_bound()[1],part.get_max_bound()[1]],[-70,70])
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
         assert not any(n.startswith(("rm65_", "d435_")) for n,_,_ in parts)
         path = bag.OUT_DIR / f"rm65_{mode}_gripper_v4_assembly.glb"
