@@ -166,7 +166,7 @@ def write_pbr_glb(parts, path: Path):
 
 if __name__ == "__main__":
     models = bag.prints()
-    assert bag.RAIL_X == 24.5
+    assert bag.RAIL_X == 16.0
     for mode in ("apple", "general"):
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
@@ -175,9 +175,9 @@ if __name__ == "__main__":
             elif name.startswith("6_"):
                 assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [88.5,103.5])
             elif name.startswith(("7_", "8_")):
-                assert np.isclose(part.get_axis_aligned_bounding_box().get_extent()[0], 22)
+                assert np.isclose(part.get_axis_aligned_bounding_box().get_extent()[0], 23)
             elif name.startswith("MGN9_"):
-                assert np.allclose([part.get_min_bound()[1],part.get_max_bound()[1]],[-50,50])
+                assert np.allclose([part.get_min_bound()[1],part.get_max_bound()[1]],[-60,60])
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
         assert not any(n.startswith(("rm65_", "d435_")) for n,_,_ in parts)
         path = bag.OUT_DIR / f"rm65_{mode}_gripper_v4_assembly.glb"
