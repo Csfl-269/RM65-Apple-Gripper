@@ -305,9 +305,7 @@ def cover():
         hexagon=C(0,0,5.85/math.sqrt(3),6)[:,::-1]+[x,y]
         p-=prism(hexagon,64,75.7)
         p-=prism(R(x-1.7,y-1.9,x+1.7,y+1.9,1.7,33),72,80)
-    p+=loft([(Z_RAIL_0,C(0,0,7.5,96)),(79.4,C(0,0,7.5,96)),(79.7,C(0,0,7.2,96))])
-    p=drill(p,[(0,0)],11.15,72,78)
-    p-=loft([(77,C(0,0,3.1,96)),(79.4,C(0,0,3.1,96)),(79.7,C(0,0,3.4,96))])
+    p-=loft([(72,C(0,0,3.3,96)),(78.2,C(0,0,3.3,96)),(78.6,C(0,0,3.7,96))])
     for s in SIGNS:
         p-=prism(s*SLOT,72,80)
     return mesh(p)
@@ -666,9 +664,6 @@ def assembly(parts,delta=0,general=False):
             add(f'wiper_{s}_{i}',m,(.035,.37,.29))
     for name,part in check_fasteners(delta):
         add(name,part,STEEL,.8)
-    # Tangent facets keep a true Ø5 bore clear at every D-shaft angle.
-    bearing=prism(C(0,0,5.5,64),73,78)-prism(C(0,0,2.5/math.cos(math.pi/128),128),72,79)
-    add('S685-2RS',mesh(bearing),STEEL,.8)
     z=Z_BAY_TOP
     rear=z-40
     motor=prism(chamfered(21.15),rear,z)
@@ -774,16 +769,12 @@ def verify(parts,installed,refs):
             assert not overlaps(parts[i],hardware[n]),(n,NAMES[i])
     gap=min(hardware[n].get_min_bound()[2] for n in drive)-FLANGE_THICK
     tip=hardware['D_shaft'].get_max_bound()[2]
-    bearing=hardware['S685-2RS']
-    engagement=min(tip,bearing.get_max_bound()[2])-bearing.get_min_bound()[2]
     cap=parts[4].get_max_bound()[2]
     rail_gap=hardware['MGN9_120_1'].get_max_bound()[2]-tip
-    assert np.allclose([bearing.get_min_bound()[2],bearing.get_max_bound()[2]],[73,78])
-    assert np.isclose(bearing.get_min_bound()[2]-parts[2].get_max_bound()[2],.3)
-    assert np.allclose([gap,engagement,tip,tip-cap,tip-Z_RAIL_0,rail_gap,
-                        min(z for x,y,z in np.asarray(parts[5].vertices) if x>6)-tip],[1.5,5,82.5,2.8,4,2.5,6])
+    assert np.allclose([gap,tip,tip-cap,rail_gap,
+                        min(z for x,y,z in np.asarray(parts[5].vertices) if x>6)-tip],[1.5,82.5,4,2.5,6])
     assert not overlaps(parts[0],parts[1])
-    print(f'Motor + plugs clear: bottom {gap:g}, bearing {engagement:g}, rail above shaft {rail_gap:g}, TCP {TCP_Z:g}')
+    print(f'Motor + plugs clear: bottom {gap:g}, shaft above cover {tip-cap:g}, rail above shaft {rail_gap:g}, TCP {TCP_Z:g}')
     assert np.allclose(refs[-1][1].get_axis_aligned_bounding_box().get_extent(),80)
     rack_mesh,cover_mesh,bridge_mesh,apple,straight=parts[3:]
     blocks=[m for n,m,_ in installed if n.startswith(('MGN9C_1','wiper_1'))]
@@ -798,9 +789,9 @@ def verify(parts,installed,refs):
         track=hardware[f'MGN9_120_{sign}']
         assert np.allclose([track.get_min_bound()[1],track.get_max_bound()[1]],[-60,60])
     for part,bounds in zip(parts,[(0,10),(8,65),(65.1,72.7),(65.3,93.5),
-                                  (63.8,79.7),(88.5,103.5),(95.2,162.5),(95.2,143.5)]):
+                                  (63.8,78.5),(88.5,103.5),(95.2,162.5),(95.2,143.5)]):
         assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]],bounds)
-    assert np.allclose(cover_mesh.get_max_bound(),[28.5,66,79.7])
+    assert np.allclose(cover_mesh.get_max_bound(),[28.5,66,78.5])
     assert np.allclose(cover_mesh.get_min_bound(),[-28.5,-66,63.8])
     for f in (apple,straight):
         assert np.allclose([f.get_min_bound()[0],f.get_max_bound()[0]],[-11.5,11.5])
@@ -911,13 +902,11 @@ def verify(parts,installed,refs):
     scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(apple))
     distance=scene.compute_distance(o3d.core.Tensor([[0.,0.,TCP_Z]],dtype=o3d.core.Dtype.Float32)).item()
     assert abs(distance-40)<.00001,distance
-    # Flat of the captured nut faces the drive slot. Use the circumscribed
-    # circle for the conservative central bearing separation.
+    # Flat of the captured nut faces the drive slot.
     slot_wall=RAIL_X-SLOT[:,0].max()-5.85/2
-    bearing_wall=min(math.hypot(x,y) for x,y in RAIL)-5.85/math.sqrt(3)-11.15/2
     assert min(abs(x) for x,y in CLAMPS)-3-SLOT[:,0].max()>=1.5
-    assert np.isclose(slot_wall,8.175) and bearing_wall>=2
-    print(f'Fruit to bridge {clear:.6f}, nut walls {slot_wall:.2f} / {bearing_wall:.2f}')
+    assert np.isclose(slot_wall,8.175)
+    print(f'Fruit to bridge {clear:.6f}, nut to slot {slot_wall:.2f}')
     # Sweep the complete rack and tenon vertically into the inverted cover.
     lid=solid(cover_mesh)
     for d in (Y_DELTA_CLOSED,0,Y_DELTA_OPEN):
@@ -974,15 +963,19 @@ def verify(parts,installed,refs):
         scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(part))
         return scene.cast_rays(o3d.core.Tensor(np.float32(rays)))['t_hit'].numpy()
 
-    ceiling,deck_bottom=70+hit(cover_mesh,[[x,0,70,0,0,1] for x in (4,6)])
-    top,chamfer,bevel=81-hit(cover_mesh,[[x,0,81,0,0,-1] for x in (4,3.1,7.35)])
-    assert np.allclose([ceiling,deck_bottom,top,chamfer,bevel],[78,73,79.7,79.4,79.55])
-    assert np.allclose([top-ceiling,chamfer-ceiling],[1.7,1.4])
-    seat,bore,entry=hit(cover_mesh,[[0,0,z,1,0,0] for z in (76,79,79.55)])
-    assert np.allclose([seat,bore,entry],[5.575,3.1,3.25])
-    radius=9-hit(cover_mesh,[[9,0,79,-1,0,0]])[0]
-    assert np.allclose([radius,hardware['MGN9_120_1'].get_min_bound()[0]-radius,
-                        SLOT[:,1].min()-radius,hardware['MGN9C_1'].get_min_bound()[2]-cap],[7.5,4,2.5,.8])
+    check_bores(cover_mesh,[(0,0)],3.25,72,79)
+    bottom,top=hit(cover_mesh,[[4,0,70,0,0,1],[4,0,81,0,0,-1]])
+    assert np.allclose([70+bottom,81-top],[73,78.5])
+    bore,start,entry=hit(cover_mesh,[[0,0,z,1,0,0] for z in (73.1,78.2,78.4)])
+    assert np.allclose([bore,start,entry],[3.3,3.3,3.5])
+    shaft=hardware['D_shaft']
+    radius=np.linalg.norm(np.asarray(shaft.vertices)[:,:2],axis=1).max()
+    assert np.isclose(bore-radius,.8)
+    # Circumscribe the entire swept shaft, including angles between facets.
+    sweep=prism(C(0,0,radius/math.cos(math.pi/128),128),shaft.get_min_bound()[2],tip)
+    assert not overlaps(cover_mesh,mesh(sweep))
+    assert np.isclose(hardware['MGN9C_1'].get_min_bound()[2]-cap,2)
+    print(f'D-shaft radial clearance {bore-radius:.2f} mm, tip Z {tip:g}')
 
     # Start just inside each face to avoid counting the source triangle.
     cover_mesh.compute_triangle_normals()
@@ -990,8 +983,8 @@ def verify(parts,installed,refs):
     inward=-np.asarray(cover_mesh.triangle_normals)
     eps=1e-4
     walls=eps+hit(cover_mesh,np.c_[centers+eps*inward,inward])
-    thin=np.count_nonzero(walls<1.1)
-    print(f'Cover: {len(walls)} face rays, minimum {walls.min():.4f} mm, {thin} below 1.1 mm')
+    thin=np.count_nonzero(walls<1.4-1e-5)
+    print(f'Cover: {len(walls)} face rays, minimum {walls.min():.4f} mm, {thin} below 1.40 mm')
     assert np.isfinite(walls).all() and thin==0 and walls.min()>=1.4-1e-5
 
     # Probe both ends and both long edges of the finished meshes.
@@ -1086,7 +1079,6 @@ def verify(parts,installed,refs):
     for x in (-16,16):
         assert not overlaps(cover_mesh,mesh(box(x-4.6,-60,x+4.6,60,78.5,80)))
     print('M3x6: motor engagement 3.8, bridge engagement 2.7, bottom gap 0.3')
-    check_bores(cover_mesh,[(0,0)],3,72,83.59)
     check_bores(parts[1],PINS,2.74,66,63.61)
     for dy in (-.2,0,.2):
         check_bores(cover_mesh,[(x,y+dy) for x,y in RAIL],1.699,80,72)
@@ -1109,10 +1101,15 @@ def verify(parts,installed,refs):
     print('All print / hardware pairs clear in both modes, 32 screws + 14 nuts')
 
 TIGHT_PINION=NAMES[2]+"_tight_d515"
+# SHA-256 of unchanged STLs at 5417537.
 LOCKED={NAMES[0]:'05992e4020ca586f368f204f2b16c11cc7bf3b0a2283bb14a8ec34025ab11824',
+        NAMES[1]:'39eb7f11910b3aacf0dfa991cf59f9e98c0b71cab1573f7b3d10acabce8f7c34',
+        NAMES[2]:'26d41245e87653951cccae19796ff67c9fcdcb861304122e31d4adf115638047',
+        TIGHT_PINION:'e34f612ba7f20e7df2e7934cccf20f3416e2e6efb26a43729639861c84f3c2b8',
+        NAMES[3]:'7dabd412e104acfa8033c22c03426c67619d820cede698c9977429c580e3e782',
+        NAMES[5]:'f72def454cf21368481ff856657c9f0dbce1168e95c4d2ded2664c328d48e38e',
         NAMES[6]:'e97810e38bb1261ca31dd0405af2b9e7d29114f847715fd2b3990b4801db10bd',
-        NAMES[7]:'260d381f69096e0db80e3b27846f9abc94285951d6ea9ee0bc9f21de5e746108',
-        TIGHT_PINION:'e34f612ba7f20e7df2e7934cccf20f3416e2e6efb26a43729639861c84f3c2b8'}
+        NAMES[7]:'260d381f69096e0db80e3b27846f9abc94285951d6ea9ee0bc9f21de5e746108'}
 
 def write_stls(parts):
     total=0.
@@ -1161,7 +1158,6 @@ def exploded(items):
         elif n.startswith('cross_nut_'): x,y,z=-31-side*19,-60,190
         elif n.startswith('3_'): z=37
         elif n.startswith('4_'): x,y,z=side*23,side*35,54
-        elif n=='S685-2RS': z=66
         elif n.startswith('lid_bolt_'): z=-31
         elif n.startswith('lid_nut_'): z=104
         elif n.startswith('5_'): z=93
@@ -1302,7 +1298,7 @@ def previews(parts,items,refs):
          close,(190,-58,188),(0,22,80),up),
         ('F    传动俯视   /   双齿条','模数 1.25   ·   压力角 20°   ·   3 号齿轮 14 齿 / 4 号齿条 14 齿   ·   移除 5 号顶盖和导轨',
          top,(0,0,261),(0,0,67),(1,0,0)),
-        ('G    中心驱动   /   全闭','X = 0   ·   双槽宽 9.8 mm   ·   实心榫靠近轴承座',
+        ('G    中心驱动   /   全闭','X = 0   ·   双槽宽 9.8 mm   ·   D 轴通孔 Ø6.6 mm',
          drive_view(Y_DELTA_CLOSED),(0,0,271),(0,0,81),(1,0,0)),
         ('H    中心驱动   /   全开','轨距 32 mm   ·   实心榫至外槽端 1.0 mm   ·   移去桥板与手指观察榫头',
          drive_view(Y_DELTA_OPEN),(0,0,271),(0,0,81),(1,0,0))])

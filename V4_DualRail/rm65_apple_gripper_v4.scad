@@ -1,7 +1,7 @@
 // V4 DualRail | millimetres | 32 screws | 8 M3 nuts + 6 M4 nuts | 304 stainless
 general=false;
 gap=general ? 41.6 : 80;
-shaft=22.5; // Tip Z=82.5, 4.0 above the rail seat, 2.8 above the boss
+shaft=22.5; // Tip Z=82.5, 4.0 above the flat cover
 show_cover=true;
 show_fruit=false;
 $fn=64;
@@ -9,7 +9,7 @@ M=32;
 rail_x=16.0;
 rows=[-50:20:50];
 // Stroke 66.4, apple 38.8-105.2, flat 0.4-66.8. Solid 8.2 x 10 tenon in 9.8 mm slot.
-// Flat rail seat Z=78.5, split Z=65, pins at (+/-14,+/-61.3).
+// Flat cover Z=78.5 with central Ø6.6 D-shaft clearance hole (0.3 x 45° top chamfer), split Z=65, pins at (+/-14,+/-61.3).
 d=(gap-(general ? 41.6 : 80))/2;
 angle=180/14+d/8.75*180/PI;
 assert(d>=-20.60001 && d<=12.60001);
@@ -97,7 +97,6 @@ color("Silver") {
 color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m125_z14.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
-  color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
   // Bottom-up M3x8, flush at Z=60.
   for(x=[-23,23],y=[-61.3,61.3]) translate([x,y,0]) color("Silver") {
     drill(0,0,63,71,3);
