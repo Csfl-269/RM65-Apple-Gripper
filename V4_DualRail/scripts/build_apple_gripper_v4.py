@@ -287,7 +287,7 @@ def body():
     p=drill(p,[(0,0)],22.6,59,66)
     motor=corners(15.5,15.5)
     p=drill(drill(p,motor,3.4,59,66),motor,6.4,62.2,66)
-    p=countersink(p,motor,62.2,3.1)
+    p=countersink(p,motor,62.2,2.9)
     p+=housing()
     p=drill(drill(p,MOUNTS,7.9,7,10.2),MOUNTS,4.4,7,62)
     for x,y in MOUNTS:
@@ -321,10 +321,10 @@ def rack_outline():
     def half(x):
         return PITCH/4-.11+(x-PITCH_R)*math.tan(math.radians(ALPHA_DEG))
     # Follow the R6.5 cavity corner at full opening.
-    p=list(fillet_poly([[RACK_X_BACK,-25.5],[RACK_X_BACK,42.4],[10,42.4]],[0,6.15,0])[:-1])
-    arm=R(-4.8,31.2,10,42.4,1.5,33)
+    p=list(fillet_poly([[RACK_X_BACK,-25.5],[RACK_X_BACK,41.6],[10,41.6]],[0,6.15,0])[:-1])
+    arm=R(-4.1,31.6,10,41.6,1.2,33)
     p.extend(arm[len(arm)//2:])
-    p.append([root,31.2])
+    p.append([root,31.6])
     for k in reversed(range(-6,8)):
         y=k*PITCH
         p.extend([[root,y+half(root)],[tip,y+half(tip)],
@@ -349,7 +349,7 @@ def bridge():
     p-=box(-11.7,24,11.7,40,95,104)
     p-=prism(POCKET,88,93.9)
     p=drill(p,BLOCK,3.4,88,95)
-    p=countersink(p,BLOCK,91.8,3)
+    p=countersink(p,BLOCK,91.8,2.9)
     p=drill(p,[(x,y) for x,y in BLOCK if x<RAIL_X],6.2,91.8,95)
     p-=cross(M,4.3,-16,16)
     p-=cross(M,7.4,13.7,16)
@@ -703,10 +703,12 @@ def check_fasteners(delta):
     # Model tapped engagement at the
     # pilot diameter, with full shank diameter through clearance holes.
     def flat(x,y,z,tap):
-        p=loft([(z-1.5,C(x,y,1.5,64)),(z,C(x,y,3,64))])
-        p+=prism(C(x,y,1.5,64),tap,z-1.5)
+        p=loft([(z-1.3,C(x,y,1.5,64)),(z,C(x,y,2.8,64))])
+        p+=prism(C(x,y,1.5,64),tap,z-1.3)
         p+=prism(C(x,y,1.25,64),z-6,tap)
-        return p-prism(C(x,y,2/math.sqrt(3),6),z-1.2,z+1)
+        # Simplified PH1 recess, two perpendicular slots.
+        p-=box(x-1.6,y-.35,x+1.6,y+.35,z-1.2,z+1)
+        return p-box(x-.35,y-1.6,x+.35,y+1.6,z-1.2,z+1)
     for i,(x,y) in enumerate(corners(15.5,15.5)):
         yield f'motor_bolt_{i}',mesh(flat(x,y,62.2,60))
     for label,points,z,length,d in [
@@ -837,6 +839,18 @@ def verify(parts,installed,refs):
         return ((points[:,None]-poly)*normals).sum(2).min()
     assert margin(POCKET,TENON)>.149
     assert np.isclose(md.CrossSection(TENON).area(),80.76,atol=.01)
+    # Clip before the right fillets. The three faces and both left arcs
+    # must form a single constant section across the Z=72.7 joint.
+    clip=box(-10,25,2,50,60,100)
+    left=solid(rack_mesh)^clip
+    expected=R(-4.1,31.6,4.1,41.6,1.2,33)
+    target=prism(expected,65.3,93.8)^clip
+    assert (left-target).volume()+(target-left).volume()<1e-7
+    vertices=np.asarray(rack_mesh.vertices)
+    arc=expected[expected[:,0]<0][::-1]
+    for z in (65.3,93.8):
+        pts=vertices[np.isclose(vertices[:,2],z)&(vertices[:,0]<0),:2]
+        assert np.allclose(pts[pts[:,1].argsort()],arc,rtol=0,atol=1e-8)
     assert (prism(TENON,72.7,93.8)-solid(rack_mesh)).volume()<1e-7
     assert np.isclose(Y_DELTA_OPEN-Y_DELTA_CLOSED,33.2)
     assert TOP_R>=1.3 and BOTTOM_R>=1.4
@@ -1021,8 +1035,8 @@ def verify(parts,installed,refs):
     print(f'4 M4x55 paths clear, PCD web {web:.3f}, outer wall {nut_outer_wall:.2f}, tip Z {end}')
     check_bores(parts[1],corners(15.5,15.5),1.69,59,74)
     check_bores(parts[1],corners(15.5,15.5),3.19,74,62.21)
-    for part,points,z,r in [(parts[1],corners(15.5,15.5),62.2,3.1),(bridge_mesh,BLOCK,91.8,3)]:
-        for radius in (1.8,2.5,2.95):
+    for part,points,z,r in [(parts[1],corners(15.5,15.5),62.2,2.9),(bridge_mesh,BLOCK,91.8,2.9)]:
+        for radius in (1.8,2.5,2.85):
             seats=110-hit(part,[[x-radius,y,110,0,0,-1] for x,y in points])
             assert np.allclose(seats,z-r+radius)
     assert np.allclose(85-hit(cover_mesh,[[x+2,y,85,0,0,-1] for x,y in CLAMPS]),68)
