@@ -1,7 +1,7 @@
 // V4 DualRail | millimetres | 32 screws | 8 M3 nuts + 6 M4 nuts | 304 stainless
 general=false;
 gap=general ? 41.6 : 80;
-shaft=22.5; // Tip Z=82.5, 4.0 above the flat cover
+shaft=22.5; // Tip Z=82.5, 4.0 above the rail seat, 2.8 above the boss
 show_cover=true;
 show_fruit=false;
 $fn=64;
@@ -97,7 +97,7 @@ color("Silver") {
 color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m125_z14.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_dualrail_cover.stl");
-  color("Silver") difference(){drill(0,0,72.9,77.9,11);drill(0,0,72,79,5/cos(180/$fn));}
+  color("Silver") difference(){drill(0,0,73,78,11);drill(0,0,72,79,5/cos(180/$fn));}
   // Bottom-up M3x8, flush at Z=60.
   for(x=[-23,23],y=[-61.3,61.3]) translate([x,y,0]) color("Silver") {
     drill(0,0,63,71,3);

@@ -305,9 +305,9 @@ def cover():
         hexagon=C(0,0,5.85/math.sqrt(3),6)[:,::-1]+[x,y]
         p-=prism(hexagon,64,75.7)
         p-=prism(R(x-1.7,y-1.9,x+1.7,y+1.9,1.7,33),72,80)
-    p+=prism(C(0,0,7,96),72.9,73)
-    p=drill(p,[(0,0)],11.15,72,77.9)
-    p-=loft([(77,C(0,0,3.1,96)),(78.2,C(0,0,3.1,96)),(78.6,C(0,0,3.5,96))])
+    p+=loft([(Z_RAIL_0,C(0,0,7.5,96)),(79.4,C(0,0,7.5,96)),(79.7,C(0,0,7.2,96))])
+    p=drill(p,[(0,0)],11.15,72,78)
+    p-=loft([(77,C(0,0,3.1,96)),(79.4,C(0,0,3.1,96)),(79.7,C(0,0,3.4,96))])
     for s in SIGNS:
         p-=prism(s*SLOT,72,80)
     return mesh(p)
@@ -667,7 +667,7 @@ def assembly(parts,delta=0,general=False):
     for name,part in check_fasteners(delta):
         add(name,part,STEEL,.8)
     # Tangent facets keep a true Ø5 bore clear at every D-shaft angle.
-    bearing=prism(C(0,0,5.5,64),72.9,77.9)-prism(C(0,0,2.5/math.cos(math.pi/128),128),72,79)
+    bearing=prism(C(0,0,5.5,64),73,78)-prism(C(0,0,2.5/math.cos(math.pi/128),128),72,79)
     add('S685-2RS',mesh(bearing),STEEL,.8)
     z=Z_BAY_TOP
     rear=z-40
@@ -778,7 +778,10 @@ def verify(parts,installed,refs):
     engagement=min(tip,bearing.get_max_bound()[2])-bearing.get_min_bound()[2]
     cap=parts[4].get_max_bound()[2]
     rail_gap=hardware['MGN9_120_1'].get_max_bound()[2]-tip
-    assert np.allclose([gap,engagement,tip,tip-cap,rail_gap,min(z for x,y,z in np.asarray(parts[5].vertices) if x>6)-tip],[1.5,5,82.5,4,2.5,6])
+    assert np.allclose([bearing.get_min_bound()[2],bearing.get_max_bound()[2]],[73,78])
+    assert np.isclose(bearing.get_min_bound()[2]-parts[2].get_max_bound()[2],.3)
+    assert np.allclose([gap,engagement,tip,tip-cap,tip-Z_RAIL_0,rail_gap,
+                        min(z for x,y,z in np.asarray(parts[5].vertices) if x>6)-tip],[1.5,5,82.5,2.8,4,2.5,6])
     assert not overlaps(parts[0],parts[1])
     print(f'Motor + plugs clear: bottom {gap:g}, bearing {engagement:g}, rail above shaft {rail_gap:g}, TCP {TCP_Z:g}')
     assert np.allclose(refs[-1][1].get_axis_aligned_bounding_box().get_extent(),80)
@@ -795,9 +798,9 @@ def verify(parts,installed,refs):
         track=hardware[f'MGN9_120_{sign}']
         assert np.allclose([track.get_min_bound()[1],track.get_max_bound()[1]],[-60,60])
     for part,bounds in zip(parts,[(0,10),(8,65),(65.1,72.7),(65.3,93.5),
-                                  (63.8,78.5),(88.5,103.5),(95.2,162.5),(95.2,143.5)]):
+                                  (63.8,79.7),(88.5,103.5),(95.2,162.5),(95.2,143.5)]):
         assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]],bounds)
-    assert np.allclose(cover_mesh.get_max_bound(),[28.5,66,78.5])
+    assert np.allclose(cover_mesh.get_max_bound(),[28.5,66,79.7])
     assert np.allclose(cover_mesh.get_min_bound(),[-28.5,-66,63.8])
     for f in (apple,straight):
         assert np.allclose([f.get_min_bound()[0],f.get_max_bound()[0]],[-11.5,11.5])
@@ -970,6 +973,27 @@ def verify(parts,installed,refs):
         scene=o3d.t.geometry.RaycastingScene()
         scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(part))
         return scene.cast_rays(o3d.core.Tensor(np.float32(rays)))['t_hit'].numpy()
+
+    ceiling,deck_bottom=70+hit(cover_mesh,[[x,0,70,0,0,1] for x in (4,6)])
+    top,chamfer,bevel=81-hit(cover_mesh,[[x,0,81,0,0,-1] for x in (4,3.1,7.35)])
+    assert np.allclose([ceiling,deck_bottom,top,chamfer,bevel],[78,73,79.7,79.4,79.55])
+    assert np.allclose([top-ceiling,chamfer-ceiling],[1.7,1.4])
+    seat,bore,entry=hit(cover_mesh,[[0,0,z,1,0,0] for z in (76,79,79.55)])
+    assert np.allclose([seat,bore,entry],[5.575,3.1,3.25])
+    radius=9-hit(cover_mesh,[[9,0,79,-1,0,0]])[0]
+    assert np.allclose([radius,hardware['MGN9_120_1'].get_min_bound()[0]-radius,
+                        SLOT[:,1].min()-radius,hardware['MGN9C_1'].get_min_bound()[2]-cap],[7.5,4,2.5,.8])
+
+    # Start just inside each face to avoid counting the source triangle.
+    cover_mesh.compute_triangle_normals()
+    centers=np.asarray(cover_mesh.vertices)[np.asarray(cover_mesh.triangles)].mean(axis=1)
+    inward=-np.asarray(cover_mesh.triangle_normals)
+    eps=1e-4
+    walls=eps+hit(cover_mesh,np.c_[centers+eps*inward,inward])
+    thin=np.count_nonzero(walls<1.1)
+    print(f'Cover: {len(walls)} face rays, minimum {walls.min():.4f} mm, {thin} below 1.1 mm')
+    assert np.isfinite(walls).all() and thin==0 and walls.min()>=1.4-1e-5
+
     # Probe both ends and both long edges of the finished meshes.
     for part,r,z,direction in [(cover_mesh,TOP_R,78.5,1),(parts[1],BOTTOM_R,60,-1)]:
         rays=[]
@@ -1007,7 +1031,6 @@ def verify(parts,installed,refs):
             assert np.linalg.norm(poly+t[:,None]*e-[x,0],axis=1).min()>=4-1e-6
     print('Side pockets: 1.80 wall, Z3.80 seat, D7 head clearance >=0.50')
     assert np.isinf(hit(cover_mesh,[[0,0,72,0,0,1]])[0])
-    assert np.isclose(hit(cover_mesh,[[4,0,72,0,0,1]])[0],5.9)
     assert np.isinf(hit(parts[1],[[x,y,7,0,0,1] for x,y in MOUNTS])).all()
     assert np.allclose(hit(parts[0],[[x+3,y,-1,0,0,1] for x,y in MOUNTS]),5.2)
     for i,(x,y) in enumerate(MOUNTS):
