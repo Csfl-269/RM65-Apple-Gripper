@@ -171,7 +171,7 @@ if __name__ == "__main__":
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
             if name.startswith("4_"):
-                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [65.3,93.8])
+                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [65.3,93.5])
             elif name.startswith("6_"):
                 assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [88.5,103.5])
             elif name.startswith(("7_", "8_")):
