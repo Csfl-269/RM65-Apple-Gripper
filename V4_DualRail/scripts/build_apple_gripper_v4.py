@@ -340,20 +340,8 @@ def cross(d,a,b):
     return prism(C(M,99.0,d/2,64),a,b,'x')
 
 def bridge():
-    def wing(d):
-        # R1 rim fades to a flat land beside each head. At X=26 the
-        # full 0.8 mm web must survive right up to the seating plane.
-        outline=R(10+d,M-10.2+d,26-d,M+10.2-d,1.5-d,25)
-        y=np.linspace(-8.7,8.7,117)[1:-1]
-        t=np.clip((abs(abs(y)-5)-1.8)/1.9,0,1)
-        edge=np.c_[26-d*t*t*(3-2*t),M+y]
-        return np.vstack((outline[:25],edge,outline[25:]))
-    p=top_round(wing,88.5,91.8,1)
-    p+=top_round(lambda d:R(-16+d,M-10.2+d,16-d,41.8-d,3-d,25),88.5,103.5,1.5)
-    # The nose passes under the opposite socket, in a matching rebate.
-    relief=fillet_poly([[-18,16],[.5,16],[.5,25],[-18,25]],[0,0,1,0])
-    p-=prism(relief,88,92.3)
-    p+=top_round(lambda d:R(1.5+d,18+d,16-d,26-d,2-d,25),88.5,91.8,1)
+    p=top_round(lambda d:R(10+d,21.8+d,26-d,41.8-d,1.5-d,25),88.5,91.8,.6)
+    p+=top_round(lambda d:R(-16+d,21.8+d,16-d,41.8-d,3-d,25),88.5,103.5,1.5)
     p-=prism(tenon(.15),88,92.5)
     p-=prism(R(-13,M-8,13,M+8,.42,12),95,104)
     p=drill(p,BLOCK,3.4,88,96)
@@ -817,13 +805,10 @@ def verify(parts,installed,refs):
     bv=np.asarray(bridge_mesh.vertices)
     block_x=min(m.get_min_bound()[0] for m in blocks)
     assert np.isclose(2*block_x,12) and block_x-SLOT[:,0].max()>=1.4-1e-7
-    assert np.isclose(bv[:,0].min(),-16) and np.isclose(bv[:,0].max(),26) and np.isclose(bv[:,1].max(),42.2)
-    nose=bv[bv[:,1]<21.8-1e-6]
-    assert np.isclose(nose[:,1].min(),18) and np.isclose(2*nose[:,0].min(),3)
-    assert np.isclose(-2*(nose[:,1].min()+Y_DELTA_CLOSED),6)
-    assert np.isclose(nose[:,2].max(),91.8) and TCP_Z-91.8-40>=1.2
-    assert nose[:,0].min()+block_x>=7.5-1e-6
-    print('Noses: overlap Y 6, separation X 3, opposing carriage X >= 7.5, sphere Z >= 6.7')
+    assert np.allclose([bv.min(0),bv.max(0)],[[-16,21.8,88.5],[26,41.8,103.5]])
+    assert np.isclose(2*(bv[:,1].min()+Y_DELTA_CLOSED),1.6)
+    for y in (21.8,41.7):
+        assert (box(-13,y,24.5,y+.1,88.5,91.2)-solid(bridge_mesh)).volume()<1e-7
     # Convex half planes include rounded corners. Linear translations attain
     # their worst clearance at a travel endpoint.
     def margin(poly,points):
@@ -845,12 +830,18 @@ def verify(parts,installed,refs):
     assert np.isclose(RACK_X_BACK-(PITCH_R+1.25*MOD),10.1875)
     rim=bv[:,0].max()-max(x for x,y in BLOCK)-1.7
     wing=solid(bridge_mesh)^box(16,20,30,50,88,105)
-    assert np.allclose(wing.bounding_box(),[16,21.8,88.5,26,42.2,91.8])
+    assert np.allclose(wing.bounding_box(),[16,21.8,88.5,26,41.8,91.8])
     assert np.isclose(rim,.8) and np.isclose(13-min(x for x,y in BLOCK)-2.9,1.6)
-    print(f'Rack gap {gap:.3f}, bridge rim {rim:.3f}')
+    # The outer round is a straight extrusion between the two corner tangencies.
+    edge=bv[(bv[:,0]>25.4-1e-6) & (bv[:,2]>=91.2-1e-6) & (abs(bv[:,1]-31.8)<=8.5+1e-6)]
+    assert np.allclose(np.linalg.norm(edge[:,[0,2]]-[25.4,91.2],axis=1),.6,atol=1e-6)
+    assert np.allclose(abs(edge[:,1]-31.8),8.5)
+    land=edge[:,0].min()-max(x for x,y in BLOCK)-1.7
+    assert land>=.2-1e-6
+    print(f'Rack gap {gap:.3f}, bridge rim {rim:.3f}, R0.6 flat land {land:.3f}')
     for d,a,g in [(Y_DELTA_CLOSED,38,.4),(0,80,42.4),(Y_DELTA_OPEN,106,68.4)]:
         end=60-hi-d
-        bridge_gap=2*(bv[bv[:,2]>93,1].min()+d)
+        bridge_gap=2*(bv[:,1].min()+d)
         assert bv[:,1].max()+d<=60 and end>=.5 and bridge_gap>=1.6-1e-6
         slot=margin(SLOT,post+[0,d])
         assert slot>=1-1e-7 and margin(CAVITY,rack_outline()+[0,d])>0
@@ -984,7 +975,7 @@ def verify(parts,installed,refs):
             assert np.linalg.norm(poly+t[:,None]*e-[x,0],axis=1).min()>=4-1e-6
     print('Side pockets: 1.80 wall, Z3.80 seat, D7 head clearance >=0.50')
     # Compare the entire wall above the floor, including the transverse bolt relief.
-    wall=top_round(lambda d:R(-16+d,M-10.2+d,16-d,41.8-d,3-d,25),94,103.5,1.5)
+    wall=top_round(lambda d:R(-16+d,21.8+d,16-d,41.8-d,3-d,25),94,103.5,1.5)
     wall=(wall^box(13,M-8,16,M+8,94,104))-cross(4.3,-17,17)-cross(7.4,14.8,17)
     assert (wall-solid(bridge_mesh)).volume()<1e-5
     assert np.allclose(hit(bridge_mesh,[[0,y,z,1,0,0] for _,y in BLOCK for z in (95.01,97,103)]),13)
@@ -1049,7 +1040,7 @@ def verify(parts,installed,refs):
         assert np.allclose(f.get_min_bound()[2]-seats-3,.4,atol=1e-5)
     for x,y in BLOCK:
         if x>16:
-            pad=prism(C(x,y,2.75,96),88.5,91.8)^box(20,23,26,41,88,92)
+            pad=prism(C(x,y,2.75,96),88.5,91.8)^box(20,23,25.4,41,88,92)
             pad=drill(pad,[(x,y)],3.4,88,92)
             assert (pad-solid(bridge_mesh)).volume()<1e-6
     for x in (-16,16):

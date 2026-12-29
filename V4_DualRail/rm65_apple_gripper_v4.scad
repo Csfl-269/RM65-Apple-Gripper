@@ -39,7 +39,7 @@ color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
 // 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..65
 // 57 x 63 base, 57 x 128 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face with square edges and R5.5 upper corners in XZ.
 // Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
-// Both finger sets included: 12 prints, 250.75 cm³.
+// Both finger sets included: 12 prints, 250.76 cm³.
 for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
@@ -97,7 +97,7 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
   if(show_cover){
     translate([rail_x,0,0]) block();
     color("RoyalBlue") import("STL/6_mgn9c_bridge_x2.stl");
-    // Flush wing X=26.0, Y=21.8..42.2. MGN9C M3x3, 2.7 engagement.
+    // Socket and wing Y=21.8..41.8, closed gap 1.6. Wing X=26.0, R0.6, flat land 0.20. MGN9C M3x3, 2.7 engagement.
     for(x=[8.5,23.5],y=[M-5,M+5]) color("Silver"){
       drill(x,y,85.8,88.5,2.5);
       drill(x,y,88.5,91.8,3);
