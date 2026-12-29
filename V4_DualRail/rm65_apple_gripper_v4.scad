@@ -1,16 +1,16 @@
-// V4 DualRail | millimetres | 40 screws | 16 M3 nuts + 6 M4 nuts
+// V4 DualRail | millimetres | 42 screws | 16 M3 nuts + 8 M4 nuts | 304 stainless
 general=false;
-gap=general ? 42.4 : 80;
+gap=general ? 41.6 : 80;
 shaft=22.5; // Tip Z=82.5, 4.0 above the flat cover
 show_cover=true;
 show_fruit=false;
 $fn=64;
 M=32;
-rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 8.5 tenons in 9.2 slots (|Y| 8.0-52.5)
-// Pocket back wall 3.15 mm. Flat rail seats Z=78.5, split Z=65, lid pins at (+/-14,+/-59.3). Cover top R1.4, gearbox overhang bottom R1.5.
-d=(gap-(general ? 42.4 : 80))/2;
+rail_x=16.0; // 32.0 pitch, 12 corridor, 7.2 x 8.0 posts in 9.2 slots (|Y| 10.2-53.8)
+// Stroke 67.2, apple 38.8-106, flat 0.4-67.6. Flat rail seats Z=78.5, split Z=65, lid pins at (+/-14,+/-59.3). Cover top R1.4, gearbox overhang bottom R1.5.
+d=(gap-(general ? 41.6 : 80))/2;
 angle=180/14+d/8.75*180/PI;
-assert(M+d>=10.99999 && M+d<=45.00001);
+assert(M+d>=11.39999 && M+d<=45.00001);
 
 
 module box(x,X,y,Y,z,Z) {translate([x,y,z]) cube([X-x,Y-y,Z-z]);}
@@ -39,7 +39,7 @@ color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
 // 4 x M4×55, AF7 nuts in AF7.2 vertical pockets Z=55.8..65
 // 57 x 63 base, 57 x 128 deck and cover. Y flare ends at 53. Jaw 8 has a flat 25.6 x 30 mm face with square edges and R5.5 upper corners in XZ.
 // Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
-// Both finger sets included: 12 prints, 250.76 cm³.
+// Both finger sets included: 12 prints, 250.00 cm³.
 for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
   drill(0,0,4.2,59.2,4);
   difference(){
@@ -97,7 +97,19 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
   if(show_cover){
     translate([rail_x,0,0]) block();
     color("RoyalBlue") import("STL/6_mgn9c_bridge_x2.stl");
-    // Socket and wing Y=21.8..41.8, closed gap 1.6. Wing X=26.0, R0.6, flat land 0.20. MGN9C M3x3, 2.7 engagement.
+    // 2 x M4×25 through the open sockets before fitting fingers.
+    translate([0,35.8,0]) color("Silver") {
+      drill(0,0,66,91,4);
+      difference(){
+        drill(0,0,91,95,7);
+        drill(0,0,93,96,3/cos(30),$fn=6);
+      }
+      difference(){
+        drill(0,0,66,69.2,7/cos(30),$fn=6);
+        drill(0,0,65,70,4.1);
+      }
+    }
+    // Socket and wing Y=21.8..41.8, closed gap 2.4. Wing X=26.0, R0.6, flat land 0.20. MGN9C M3x3, 2.7 engagement.
     for(x=[8.5,23.5],y=[M-5,M+5]) color("Silver"){
       drill(x,y,85.8,88.5,2.5);
       drill(x,y,88.5,91.8,3);
