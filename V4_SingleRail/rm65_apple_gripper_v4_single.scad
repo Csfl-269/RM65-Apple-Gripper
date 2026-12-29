@@ -7,7 +7,9 @@ show_fruit=false;
 $fn=64;
 M=32.8;
 rows=[-50:20:50];
-// Total stroke 59.2 mm. 6.2 x 10 tenon, 7.8 x 41.6 slots.
+// Total stroke 59.2 mm. 12 teeth per rack, 8.7 x 10 tenon, 10.1 x 41.6 roof slots.
+// Slot and cavity share |X| = 21.10. Side walls 7.40, rack clearance 0.60.
+// Local flush faces X = 11.8, 20.5 and Y = 37.8. Pocket X = 11.6..20.7, ear ends at 22.9.
 d=(gap-(general ? 36.0 : 80))/2;
 angle=180/14+d/8.75*180/PI;
 assert(d>=-17.80001 && d<=11.80001);

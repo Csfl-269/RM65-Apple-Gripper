@@ -32,7 +32,7 @@ GEARBOX_X, GEARBOX_Y = 2*BASE_X,126.
 M_BLOCK = 32.8
 Z_BAY_TOP = 60.
 TCP_Z, R_CUP = 135.0, 42.5
-RACK_X_BACK = 18.0
+RACK_X_BACK = 20.5
 M = M_BLOCK
 SIGNS = (-1,1)
 PITCH = math.pi*MOD
@@ -127,9 +127,11 @@ RAIL_X=0.
 RAIL=[(0,-50),(0,50)]
 CLAMPS=corners(22,57.5)
 BLOCK=[(x,M+y) for x,y in corners(7.5,5)]
-SLOT=R(11,9,18.8,50.6,1.5,33)
-TENON=R(11.8,27.8,18,37.8,1.2,33)
-POCKET=R(11.6,27.6,18.2,38.0,1.4,33)
+RACK_TEETH=range(-5,7)
+CAVITY_X,CAVITY_Y=RACK_X_BACK+.60,51.2
+SLOT=R(11.0,9.0,CAVITY_X,50.6,1.5,33)
+TENON=R(11.8,27.8,RACK_X_BACK,37.8,1.2,33)
+POCKET=R(11.6,27.6,RACK_X_BACK+.20,38.0,1.4,33)
 
 def prism(poly,a,b,axis='z'):
     solid=md.CrossSection(_ensure_ccw(poly)).extrude(b-a).translate((0,0,a))
@@ -252,7 +254,6 @@ def housing():
     shell-=prism(R(-10,-12,60,12,0),-65,65,'y')
     return shell
 
-CAVITY_X,CAVITY_Y=RACK_X_BACK+.35,51.2
 CAVITY=R(-CAVITY_X,-CAVITY_Y,CAVITY_X,CAVITY_Y,1.5,33)
 PINS=corners(14,57.5)
 
@@ -307,7 +308,7 @@ def cover():
         p-=prism(C(x,y,5.85/math.sqrt(3),6),64,73)
         p-=prism(R(x-1.7,y-1.9,x+1.7,y+1.9,1.7,33),72.5,76)
     for s in SIGNS:
-        p-=prism(s*SLOT,64,86)
+        p-=prism(s*SLOT,70.5,76)
     return mesh(p)
 
 def pinion(diameter=5.25,flat=2.15):
@@ -323,9 +324,10 @@ def rack_outline():
     tip=PITCH_R-MOD+.15
     def half(x):
         return PITCH/4-.11+(x-PITCH_R)*math.tan(math.radians(ALPHA_DEG))
-    corner=R(root,-21.5,RACK_X_BACK,37.8,1.2,33)
-    p=[[RACK_X_BACK,-21.5],*corner[33:99]]
-    for k in reversed(range(-5,8)):
+    # Share both +Y corner arcs with the tenon, then bevel back to the tooth root.
+    x,y=TENON.min(0)
+    p=[[RACK_X_BACK,-21.5],*TENON[33:99],[x,y],[root,y-(x-root)]]
+    for k in reversed(RACK_TEETH):
         y=k*PITCH
         p.extend([[root,y+half(root)],[tip,y+half(tip)],
                   [tip,y-half(tip)],[root,y-half(root)]])
@@ -341,7 +343,7 @@ def bridge():
     def rim(d):
         return R(-14.7+d,22.8+d,14.7-d,42.8-d,3-d,24)
     def ear(d):
-        return np.vstack(([10.5,M-10+d],R(10.5,M-10+d,20.4-d,M+10-d,3-d,24)[:48],[10.5,M+10-d]))
+        return np.vstack(([10.5,M-10+d],R(10.5,M-10+d,22.9-d,M+10-d,3-d,24)[:48],[10.5,M+10-d]))
     p=top_round(rim,85.5,100.5,1.5,18)+top_round(ear,85.5,92.5,1)
     p-=box(-11.7,24.8,11.7,40.8,90.5,101)
     p-=prism(POCKET,85,90.9)
@@ -732,10 +734,22 @@ def verify(parts):
     assert np.allclose(cover_mesh.get_min_bound(),[-28.5,-63,63.3])
     assert np.allclose(cover_mesh.get_max_bound(),[28.5,63,75.5])
     assert np.allclose(rack_mesh.get_min_bound(),[7.65,-21.5,64.8])
-    assert np.allclose(rack_mesh.get_max_bound(),[18,37.8,90.5])
+    assert np.allclose(rack_mesh.get_max_bound(),[20.5,37.8,90.5])
     assert (prism(TENON,64.8,90.5)-solid(rack_mesh)).volume()<1e-7
-    for poly,limits in [(SLOT,[11,9,18.8,50.6]),(TENON,[11.8,27.8,18,37.8])]:
+    for poly,limits in [(SLOT,[11,9,21.1,50.6]),(TENON,[11.8,27.8,20.5,37.8]),
+                        (POCKET,[11.6,27.6,20.7,38.0])]:
         assert np.allclose(np.r_[poly.min(0),poly.max(0)],limits)
+    assert np.isclose(bridge_mesh.get_max_bound()[0],22.9)
+    # Start beyond the rail nut islands (|X| <= 5.5) at both ends.
+    walls=hit(cover_mesh,[[6*s,y,67.5,s,0,0] for s in SIGNS for y in np.linspace(-48,48,961)])
+    assert np.allclose(walls,21.1-6,rtol=0,atol=1e-5)
+    # Probe the flat spans from outside so a projecting shelf fails the test.
+    for z in (67.5,75.0):
+        sides=hit(rack_mesh,[[x,y,z,dx,0,0] for x,dx in ((10.8,1),(21.5,-1))
+                             for y in np.linspace(29,36.6,77)])
+        end=hit(rack_mesh,[[x,38.8,z,0,-1,0] for x in np.linspace(13,19.3,64)])
+        assert np.allclose(np.r_[sides,end],1,rtol=0,atol=1e-5)
+    print('Straight cover walls and three flush rack/tenon faces verified')
     for jaw,top in [(apple,159),(straight,140)]:
         assert np.allclose([jaw.get_min_bound()[0],*jaw.get_max_bound()[::2]],[-11.5,11.5,top])
     vertices=np.asarray(straight.vertices)
@@ -795,7 +809,7 @@ def verify(parts):
     teeth=md.CrossSection(_ensure_ccw(rack_outline()))
     for d in np.linspace(Y_DELTA_CLOSED,Y_DELTA_OPEN,336):
         # Count distinct rack tips inside the addendum circle, not load sharing.
-        tips=np.arange(-5,8)*PITCH+d
+        tips=np.array(RACK_TEETH)*PITCH+d
         assert np.count_nonzero(np.hypot(7.65,tips)<9.88)>=2
         phase=math.degrees(math.pi/Z_TEETH+d/PITCH_R)
         pin=gear.rotate(phase)
@@ -810,7 +824,7 @@ def verify(parts):
     assert (box(-4.5,-44.5,4.5,44.5,70.6,75.5)-lid).volume()<1e-7
     # Probe both faces across the cup/ear seam below the R1 top round.
     assert np.allclose(hit(bridge_mesh,[[x,M+sign*12,87,0,-sign,0]
-                         for sign in SIGNS for x in np.linspace(10.5,17.4,70)]),2)
+                         for sign in SIGNS for x in np.linspace(10.5,19.9,95)]),2)
     for x,y in CLAMPS:
         for r,profile in [(TOP_R,C(x,y,5.85/math.sqrt(3),6)),(BOTTOM_R,C(x,y,3,128))]:
             boundary=md.CrossSection(deck(r))
@@ -1030,9 +1044,9 @@ def previews(parts,items,refs):
     views.extend([
         ('E    实心榫与杯座快换   /   4、6、7 号','齿条实心榫   ·   桥板插深 5.0 mm   ·   倒置弧指   ·   每指一颗 M4×30',
          close,(190,-58,188),(0,22,80),up),
-        ('F    传动俯视   /   双齿条','模数 1.25   ·   压力角 20°   ·   3 号齿轮 14 齿 / 4 号齿条 13 齿   ·   移除 5 号顶盖和导轨',
+        ('F    传动俯视   /   双齿条','模数 1.25   ·   压力角 20°   ·   3 号齿轮 14 齿 / 4 号齿条 12 齿   ·   移除 5 号顶盖和导轨',
          top,(0,0,261),(0,0,67),(1,0,0)),
-        ('G    中心驱动   /   全闭','X = 0   ·   双槽宽 7.8 mm   ·   短轴上方实心顶壁 4.90 mm',
+        ('G    中心驱动   /   全闭','X = 0   ·   双槽各宽 10.1 mm   ·   短轴上方实心顶壁 4.90 mm',
          drive_view(Y_DELTA_CLOSED),(0,0,271),(0,0,81),(1,0,0)),
         ('H    中心驱动   /   全开','单轨 120 mm   ·   实心榫至外槽端 1.0 mm   ·   移去桥板与手指观察榫头',
          drive_view(Y_DELTA_OPEN),(0,0,271),(0,0,81),(1,0,0))])
