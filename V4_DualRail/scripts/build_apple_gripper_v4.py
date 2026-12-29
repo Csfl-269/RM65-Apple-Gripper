@@ -298,7 +298,7 @@ def cover():
     lip=SEAT.offset(-.2,md.JoinType.Miter)-md.CrossSection(CAVITY)
     p+=lip.extrude(1.6).translate((0,0,71.4))
     for x in (-RAIL_X,RAIL_X):
-        p-=box(x-4.6,-60.5,x+4.6,60.5,Z_RAIL_0,80)
+        p-=box(x-4.6,-67,x+4.6,67,Z_RAIL_0,80)
     p=drill(p,CLAMPS,3.4,71,80)
     for x,y in CLAMPS:
         p-=prism(C(x,y,5.7/math.sqrt(3),6),75.4,80)
@@ -339,21 +339,27 @@ def rack():
                 (92.3,tenon(-.5))]))
 
 def cross(d,a,b):
-    return prism(C(M,98.75,d/2,64),a,b,'x')
+    return prism(C(M,99.0,d/2,64),a,b,'x')
 
 def bridge():
-    def section(x,d):
-        return R(-16+d,M-10.2+d,x-d,M+15-d,3-d,25)
-    p=top_round(lambda d: section(28,d),88.5,94,.35)
-    p+=top_round(lambda d: section(16,d),88.5,103.5,1.5)
+    def wing(d):
+        # R1 rim fades to a flat land beside each head. At X=26 the
+        # full 0.8 mm web must survive right up to the seating plane.
+        outline=R(10+d,M-10.2+d,26-d,M+10.2-d,1.5-d,25)
+        y=np.linspace(-8.7,8.7,117)[1:-1]
+        t=np.clip((abs(abs(y)-5)-1.8)/1.9,0,1)
+        edge=np.c_[26-d*t*t*(3-2*t),M+y]
+        return np.vstack((outline[:25],edge,outline[25:]))
+    p=top_round(wing,88.5,91.8,1)
+    p+=top_round(lambda d:R(-16+d,M-10.2+d,16-d,M+15-d,3-d,25),88.5,103.5,1.5)
     p-=prism(tenon(.15),88,92.5)
-    p-=prism(R(-13,M-8,13,M+8,.42,12),94,104)
-    # Both pairs finish at the socket floor. The quick-release cross hole stays.
-    p=drill(drill(p,BLOCK,3.4,88,94),BLOCK,5.8,91,94)
+    p-=prism(R(-13,M-8,13,M+8,.42,12),95,104)
+    p=drill(p,BLOCK,3.4,88,96)
+    p=drill(p,[(x,y) for x,y in BLOCK if x<16],5.8,91.8,96)
     p-=cross(4.3,-17,17)+cross(7.4,14.8,17)
-    return mesh((p-prism(C(M,98.75,7.2/math.sqrt(3),6),-17,-13.8,'x')).simplify(.00005))
+    return mesh((p-prism(C(M,99.0,7.2/math.sqrt(3),6),-17,-13.8,'x')).simplify(.000005))
 
-ROOT=[(M-7.8,94.2),(M+7.8,94.2),(M+7.8,103.5)]
+ROOT=[(M-7.8,95.2),(M+7.8,95.2),(M+7.8,103.5)]
 
 def cup(z):
     return M+8-R_CUP+math.sqrt(R_CUP**2-(z-TCP_Z)**2)
@@ -622,7 +628,7 @@ def carriage(x,y):
     a,b=y-10.45,y+10.45
     profile=np.array([[80.5,-10],[80.5,-4.65],[85.15,-4.65],[85.15,4.65],
              [80.5,4.65],[80.5,10],[88,10],[88.5,9.5],[88.5,-9.5],[88,-10]])+[0,x]
-    block=drill(prism(profile,a,b,'y'),[(x+i,y+j) for i,j in corners(7.5,5)],2.5,82.5,89)
+    block=drill(prism(profile,a,b,'y'),[(x+i,y+j) for i,j in corners(7.5,5)],2.5,85.5,89)
     return mesh(block),[mesh(prism(profile,l,r,'y')) for l,r in [(a-4,a),(b,b+4)]]
 
 def rotate(m,angle):
@@ -712,10 +718,10 @@ def check_fasteners(delta):
         nut=prism(C(0,0,5.5/math.sqrt(3),6)[:,::-1]+[x,y],73.2,75.7)
         yield f'rail_nut_{i}',mesh(drill(nut,[(x,y)],3.1,73,76)),None
     bolt=cross(4,-25.2,14.8)+cross(7,14.8,18.8)
-    nut=prism(C(M,98.75,7/math.sqrt(3),6),-17,-13.8,'x')-cross(4.1,-18,-13)
+    nut=prism(C(M,99.0,7/math.sqrt(3),6),-17,-13.8,'x')-cross(4.1,-18,-13)
     for sign in SIGNS:
         for i,(x,y) in enumerate(BLOCK):
-            yield f'bridge_bolt_{i}_{sign}',mesh(screw(sign*x,sign*(y+delta),91,6,3,88.5)),None
+            yield f'bridge_bolt_{i}_{sign}',mesh(screw(sign*x,sign*(y+delta),91.8,6,3,88.5)),None
         for label,p in [('cross_bolt',bolt),('cross_nut',nut)]:
             p=p.translate((0,delta,0))
             yield f'{label}_{sign}',mesh(p if sign>0 else p.rotate((0,0,180))),None
@@ -771,7 +777,7 @@ def verify(parts,installed,refs):
     v=np.asarray(rack_mesh.vertices)
     post=v[v[:,2]>85,:2]
     for part,bounds in zip(parts,[(0,10),(8,73),(65.1,72.7),(65.3,92.3),
-                                  (71.4,79.3),(88.5,103.5),(94.2,162.5),(94.2,143.5)]):
+                                  (71.4,79.3),(88.5,103.5),(95.2,162.5),(95.2,143.5)]):
         assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]],bounds)
     assert np.allclose(cover_mesh.get_max_bound(),[28.5,66,79.3])
     assert np.allclose(cover_mesh.get_min_bound(),[-28.5,-66,71.4])
@@ -809,7 +815,7 @@ def verify(parts,installed,refs):
     bv=np.asarray(bridge_mesh.vertices)
     block_x=min(m.get_min_bound()[0] for m in blocks)
     assert np.isclose(2*block_x,12) and block_x-SLOT[:,0].max()>=1.4-1e-7
-    assert np.isclose(bv[:,0].min(),-16) and np.isclose(bv[:,0].max(),28) and np.isclose(bv[:,1].max(),47)
+    assert np.isclose(bv[:,0].min(),-16) and np.isclose(bv[:,0].max(),26) and np.isclose(bv[:,1].max(),47)
     # Convex half planes include rounded corners. Linear translations attain
     # their worst clearance at a travel endpoint.
     def margin(poly,points):
@@ -820,7 +826,7 @@ def verify(parts,installed,refs):
     pocket=bv[(abs(bv[:,0])<4) & (abs(bv[:,2]-92.5)<1e-6),:2]
     assert np.allclose([pocket.min(0),pocket.max(0)],[[-3.75,34.85],[3.75,44.15]])
     back=bv[:,1].max()-pocket[:,1].max()
-    assert back>=2.80 and TOP_R>=1.3 and BOTTOM_R>=1.4
+    assert np.isclose(back,2.85) and TOP_R>=1.3 and BOTTOM_R>=1.4
     # Minimum flat land over every hex edge and the full circular bore.
     top_land=min(margin(deck(TOP_R),C(x,y,5.7/math.sqrt(3),6)) for x,y in CLAMPS)
     bottom_land=margin(deck(BOTTOM_R),np.array(CLAMPS))-3
@@ -829,8 +835,10 @@ def verify(parts,installed,refs):
     gap=CAVITY[:,0].max()-v[:,0].max()
     assert np.isclose(gap,.35) and np.isclose(BASE_X-CAVITY_X,5.15)
     assert np.isclose(RACK_X_BACK-(PITCH_R+1.25*MOD),9.125)
-    rim=bv[:,0].max()-max(x for x,y in BLOCK)-2.9
-    assert np.isclose(rim,1.6) and np.isclose(13-min(x for x,y in BLOCK)-2.9,1.6)
+    rim=bv[:,0].max()-max(x for x,y in BLOCK)-1.7
+    wing=solid(bridge_mesh)^box(16,20,30,50,88,105)
+    assert np.allclose(wing.bounding_box(),[16,21.8,88.5,26,42.2,91.8])
+    assert np.isclose(rim,.8) and np.isclose(13-min(x for x,y in BLOCK)-2.9,1.6)
     print(f'Rack gap {gap:.3f}, bridge rim {rim:.3f}')
     for d,a,g in [(Y_DELTA_CLOSED,39,.4),(0,80,41.4),(Y_DELTA_OPEN,106,67.4)]:
         end=60-hi-d
@@ -845,6 +853,10 @@ def verify(parts,installed,refs):
         # purchased hardware. The two finger sets are mutually exclusive.
         items=assembly(parts,d)
         items.extend(check_fasteners(d))
+        bolts=[m for n,m,_ in items if n.startswith('bridge_bolt_')]
+        assert len(bolts)==8
+        for bolt in bolts:
+            assert np.allclose([bolt.get_min_bound()[2],bolt.get_max_bound()[2]],[85.8,94.8])
         assert sum('_bolt_' in n or n.startswith('M4x55_') for n,_,_ in items)==40
         assert sum('_nut_' in n for n,_,_ in items)==22
         items.extend(p for p in assembly(parts,d,True) if p[0].startswith('8_'))
@@ -953,8 +965,8 @@ def verify(parts,installed,refs):
     wall=top_round(lambda d:R(-16+d,M-10.2+d,16-d,M+15-d,3-d,25),94,103.5,1.5)
     wall=(wall^box(13,M-8,16,M+8,94,104))-cross(4.3,-17,17)-cross(7.4,14.8,17)
     assert (wall-solid(bridge_mesh)).volume()<1e-5
-    assert np.allclose(hit(bridge_mesh,[[0,y,z,1,0,0] for _,y in BLOCK for z in (94.01,97,103)]),13)
-    assert np.allclose(hit(bridge_mesh,[[30,y,92,-1,0,0] for _,y in BLOCK]),2)
+    assert np.allclose(hit(bridge_mesh,[[0,y,z,1,0,0] for _,y in BLOCK for z in (95.01,97,103)]),13)
+    assert np.allclose(hit(bridge_mesh,[[30,y,90,-1,0,0] for _,y in BLOCK]),4)
     print('R1 flange, continuous socket at both screw rows, corner bosses clear')
     assert np.isinf(hit(cover_mesh,[[0,0,72,0,0,1]])[0])
     assert np.isclose(hit(cover_mesh,[[4,0,72,0,0,1]])[0],6)
@@ -1004,7 +1016,24 @@ def verify(parts,installed,refs):
         assert not any(ref.is_intersecting(feed) for n,ref,_ in refs if n.startswith(('rm65_', 'd435_')))
     print('4 M3x14: clear D8 feed Z -20..60, head recessed 1, rail gaps tip 0.5 / nut 0.7')
     check_bores(bridge_mesh,BLOCK,1.52,105,88)
-    check_bores(bridge_mesh,BLOCK,2.88,105,91.01)
+    check_bores(bridge_mesh,BLOCK,2.88,105,91.81)
+    seats=105-hit(bridge_mesh,[[x-2,y,105,0,0,-1] for x,y in BLOCK])
+    steel=next(m for n,m,_ in installed if n.startswith('MGN9C_1'))
+    bottoms=90-hit(steel,[[x,y,90,0,0,-1] for x,y in BLOCK])
+    assert np.allclose(bottoms,85.5) and np.allclose(seats,91.8)
+    assert np.allclose(88.5-(seats-6),2.7) and np.allclose(seats-6-bottoms,.3,atol=1e-5)
+    assert np.isclose(105-hit(bridge_mesh,[[0,M,105,0,0,-1]])[0],95)
+    for f in (apple,straight):
+        assert 99-2.15-f.get_min_bound()[2]>=1.6
+        assert np.allclose(f.get_min_bound()[2]-seats-3,.4,atol=1e-5)
+    for x,y in BLOCK:
+        if x>16:
+            pad=prism(C(x,y,2.75,96),88.5,91.8)^box(20,23,26,41,88,92)
+            pad=drill(pad,[(x,y)],3.4,88,92)
+            assert (pad-solid(bridge_mesh)).volume()<1e-6
+    for x in (-16,16):
+        assert not overlaps(cover_mesh,mesh(box(x-4.6,-67,x+4.6,67,78.5,80)))
+    print('Open rail seats through +/-66; 8 M3x6 Z85.8..94.8, engagement 2.7, bottom gap 0.3, root gap 0.4')
     check_bores(cover_mesh,[(0,0)],3,72,83.59)
     check_bores(cover_mesh,RAIL,1.55,80,72)
     check_bores(parts[1],CLAMPS,1.69,-20,74)
@@ -1020,7 +1049,7 @@ def verify(parts,installed,refs):
         assert np.allclose(ends,73.5) and min(ends)>73
     print('Vertical access: rail x12 before blocks, lid x4 from below, bridge x4 per side before fingers')
     for m in (apple,straight,bridge_mesh):
-        check_bores(m,[(M,98.75)],2.03,-16,16,0)
+        check_bores(m,[(M,99.0)],2.03,-16,16,0)
 
 def write_stls(parts):
     total=0.
@@ -1042,7 +1071,9 @@ def write_stls(parts):
                 assert set(map(tuple,np.sort(faces,axis=1)))==set(map(tuple,np.sort(mirror[faces],axis=1)))
                 print(name,'exact mirror triangles')
             dest=STL_DIR/(name+'.stl')
-            if not dest.exists() or dest.read_bytes()!=path.read_bytes():
+            if name in NAMES[:4] and dest.exists():
+                assert dest.read_bytes()==path.read_bytes(),name
+            elif not dest.exists() or dest.read_bytes()!=path.read_bytes():
                 shutil.copyfile(path,dest)
             print(name,'watertight, manifold',len(check.triangles))
             total+=check.get_volume()*(2 if name.endswith('_x2') else 1)
