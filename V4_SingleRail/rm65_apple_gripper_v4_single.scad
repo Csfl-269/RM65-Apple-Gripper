@@ -37,8 +37,8 @@ module block(){
     }
 }
 
-// Flange to body at (0, ±28.0): Ø3.5 x 2.0 tapered-tip pins, Ø4.0 through holes.
-// Both sills at Z=8..10.5: relieved to |Y|=24.5 for |X|<=7.2, leaving 1.5 on each side of the hole.
+// Align the 57 × 63 mm outer edges flush and fasten the four corners
+// with M4×10 bolts into M4×5×8 brass inserts. All four windows open to Z=8.
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
 // Heat-set sleeves shown at installed pilot diameter, flush at entry.
 module insert(z,Z,D) {

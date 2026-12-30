@@ -125,7 +125,6 @@ MOUNTS=corners(MOUNT_X,MOUNT_Y)
 ROWS=range(-50,51,20)
 RAIL_X=0.
 RAIL=[(0,-50),(0,50)]
-SILL=[(0,-28.0),(0,28.0)]
 CLAMPS=corners(21.5,56.8)
 BLOCK=[(x,M+y) for x,y in corners(7.5,5)]
 RACK_TEETH=range(-5,7)
@@ -221,9 +220,6 @@ def flange():
     p=loft(levels+[(FLANGE_THICK,flange_section())])
     pts=[(FLANGE_PCD/2*math.cos(a),FLANGE_PCD/2*math.sin(a)) for a in np.arange(6)*math.pi/3]
     p=drill(p,[(0,0)],FLANGE_CENTER_D,-1,9)
-    for x,y in SILL:
-        pin=C(x,y,1.75,64)
-        p+=loft([(8,pin),(9.7,pin),(10,C(x,y,1.45,64))])
     p=drill(p,pts+MOUNTS,FLANGE_M4_D,-1,11)
     for sign in SIGNS:
         p-=prism(sign*scallop(),3.8,9)
@@ -251,10 +247,8 @@ def housing():
     bay=np.array([[22,17.5],[16.5,23],[-16.5,23],[-22,17.5],
                   [-22,-17.5],[-16.5,-23],[16.5,-23],[22,-17.5]])
     shell-=prism(bay,7,61)
-    # Clear the 4P connector through both sills below the side windows.
-    shell-=box(-7.2,-24.5,7.2,24.5,7,10.5)
     shell-=prism(R(-15,-11,15,40,9,33),-32,32,'x')
-    shell-=prism(R(10.5,-12,60,12,0),-65,65,'y')
+    shell-=prism(R(-10,-12,60,12,0),-65,65,'y')
     return shell
 
 CAVITY=R(-CAVITY_X,-CAVITY_Y,CAVITY_X,CAVITY_Y,1.5,33)
@@ -290,7 +284,6 @@ def body():
     p=drill(drill(p,motor,3.4,59,66),motor,6.4,62.2,66)
     p=countersink(p,motor,62.2,2.9)
     p+=housing()
-    p=drill(p,SILL,4.0,7,11)
     return mesh(drill(p,MOUNTS,4.6,7,18))
 
 def cover():
@@ -766,7 +759,7 @@ def verify_motor_insertion(items,body_mesh):
 def verify(parts):
     verify_inserts(parts)
     assert np.allclose(parts[0].get_min_bound(),[-28.5,-31.5,0])
-    assert np.allclose(parts[0].get_max_bound(),[28.5,31.5,10])
+    assert np.allclose(parts[0].get_max_bound(),[28.5,31.5,FLANGE_THICK])
     assert np.allclose(parts[1].get_min_bound(),[-28.5,-63,8])
     for part,z,profile in [(parts[0],5,flange_section()),(parts[1],30,flange_section()),
                            (parts[1],63,deck(0)),(parts[4],64.6,deck(0)),(parts[4],73,deck(0))]:
