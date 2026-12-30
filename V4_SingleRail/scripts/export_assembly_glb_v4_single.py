@@ -179,6 +179,8 @@ if __name__ == "__main__":
             elif name.startswith("MGN9_"):
                 assert np.allclose([part.get_min_bound()[1],part.get_max_bound()[1]],[-60,60])
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
+        assert sum("_bolt_" in n for n,_,_ in parts)==30
+        assert sum("_insert_" in n and np.allclose(c["rgb"],bag.BRASS) for n,_,c in parts)==12
         assert not any(n.startswith(("rm65_", "d435_")) for n,_,_ in parts)
         path = bag.OUT_DIR / f"rm65_{mode}_gripper_v4_single_assembly.glb"
         write_pbr_glb([(n,m,c["rgb"],c["metallic"],c["roughness"]) for n,m,c in parts], path)

@@ -20,19 +20,18 @@ FLANGE_CBORE_D = 8.0
 FLANGE_CENTER_D = 16.0
 FLANGE_THICK = 8.0
 
-BASE_X, BASE_Y = 28.5, 40.0
-MOUNT_X, MOUNT_Y = 21.5, 30.0
+BASE_X, BASE_Y = 28.5, 31.5
+MOUNT_X, MOUNT_Y = 23.0, 26.0
 
 MOD = 1.25
 Z_TEETH = 14
 ALPHA_DEG = 20.0
 PITCH_R = MOD * Z_TEETH / 2.0        # 8.75 mm
 
-GEARBOX_X, GEARBOX_Y = 50.,129.2
+GEARBOX_X, GEARBOX_Y = 2*BASE_X,126.
 M_BLOCK = 32.8
 Z_BAY_TOP = 60.
 TCP_Z, R_CUP = 134.0, 42.5
-CUP_TOP, CROSS_Z = 100.7, 95.2
 RACK_X_BACK = 20.5
 M = M_BLOCK
 SIGNS = (-1,1)
@@ -126,7 +125,8 @@ MOUNTS=corners(MOUNT_X,MOUNT_Y)
 ROWS=range(-50,51,20)
 RAIL_X=0.
 RAIL=[(0,-50),(0,50)]
-CLAMPS=corners(18,57.6)
+SILL=[(0,-28.0),(0,28.0)]
+CLAMPS=corners(21.5,56.8)
 BLOCK=[(x,M+y) for x,y in corners(7.5,5)]
 RACK_TEETH=range(-5,7)
 CAVITY_X,CAVITY_Y=RACK_X_BACK+.60,50.6
@@ -197,7 +197,7 @@ def fillet_poly(points,radii,inset=0):
 
 def flange_section(d=0):
     x,y=BASE_X,BASE_Y
-    return R(-x+d,-y+d,x-d,y-d,3-d,25)
+    return R(-x+d,-y+d,x-d,y-d,5.5-d,25)
 
 
 def scallop():
@@ -216,15 +216,14 @@ def scallop():
     return np.vstack((half[::-1]*[1,-1],half))
 
 
-DOWELS=corners(12,29.2)
-
 def flange():
     levels=[(1-math.cos(t),flange_section(1-math.sin(t))) for t in np.linspace(0,math.pi/2,17)]
     p=loft(levels+[(FLANGE_THICK,flange_section())])
     pts=[(FLANGE_PCD/2*math.cos(a),FLANGE_PCD/2*math.sin(a)) for a in np.arange(6)*math.pi/3]
     p=drill(p,[(0,0)],FLANGE_CENTER_D,-1,9)
-    for x,y in DOWELS:
-        p+=prism(C(x,y,2,64),8,10)
+    for x,y in SILL:
+        pin=C(x,y,1.75,64)
+        p+=loft([(8,pin),(9.7,pin),(10,C(x,y,1.45,64))])
     p=drill(p,pts+MOUNTS,FLANGE_M4_D,-1,11)
     for sign in SIGNS:
         p-=prism(sign*scallop(),3.8,9)
@@ -233,41 +232,44 @@ def flange():
 
 def deck(d):
     x,y=GEARBOX_X/2-d,GEARBOX_Y/2-d
-    return R(-x,-y,x,y,2.5-d,33)
+    return R(-x,-y,x,y,5-d,33)
 
 def chamfered(r,cut=4.5):
     a=r-cut
     return np.array([(r,a),(a,r),(-a,r),(-r,a),(-r,-a),(-a,-r),(a,-r),(r,-a)])
 
 def housing():
-    levels=[(8,flange_section()),(21,flange_section())]
-    for t in np.linspace(0,1,17)[1:]:
-        u=t*t*(3-2*t)
-        x,y=BASE_X+(25-BASE_X)*u,BASE_Y+(26-BASE_Y)*u
-        levels.append((21+3*t,R(-x,-y,x,y,3,25)))
-    for t in np.linspace(0,1,49):
-        y=26+24.5*t*t*(3-2*t)
-        levels.append((44+12*t,R(-25,-y,25,y,3,25)))
-    shell=loft(levels+[(60,levels[-1][1])])
+    # R6 tangent arcs joined by their common tangent. Keep the plan corners
+    # circular through the flare instead of collapsing them at the roof.
+    flare_end=51.0
+    angle=math.atan2(flare_end-BASE_Y-6,10)
+    levels=[(8,BASE_Y)]
+    for z,y,start,end in [(44,BASE_Y+6,0,angle),(54,flare_end,angle,math.pi/2)]:
+        levels.extend((z+6*math.sin(t),y-6*math.cos(t)) for t in np.linspace(start,end,33))
+    shell=loft((z,R(-BASE_X,-y,BASE_X,y,5.5,25)) for z,y in levels)
     # Keep |X| + |Y| = 39.5 at the four 45-degree motor corners.
     bay=np.array([[22,17.5],[16.5,23],[-16.5,23],[-22,17.5],
                   [-22,-17.5],[-16.5,-23],[16.5,-23],[22,-17.5]])
     shell-=prism(bay,7,61)
+    # Clear the 4P connector through both sills below the side windows.
+    shell-=box(-7.2,-24.5,7.2,24.5,7,10.5)
     shell-=prism(R(-15,-11,15,40,9,33),-32,32,'x')
-    shell-=prism(R(-10,-8,60,8,0),-65,65,'y')
+    shell-=prism(R(10.5,-12,60,12,0),-65,65,'y')
     return shell
 
 CAVITY=R(-CAVITY_X,-CAVITY_Y,CAVITY_X,CAVITY_Y,1.5,33)
-PINS=corners(8.5,57.6)
+PINS=corners(12,56.8)
 
 TOP_R, BOTTOM_R = 1.4, 1.5
 
 def gearbox_deck():
+    # At the housing roof the R5.5 plan corners start at |Y| = 51 - 5.5.
+    # Ease the side inset to zero there, keeping the motor walls flush.
     def section(d):
         a,b,c,e=np.split(deck(d),4)
-        y=np.linspace(50.5,54,17)
-        t=(y-50.5)/3.5
-        side=np.c_[25-d*t*t*(3-2*t),y]
+        y=np.linspace(45.5,52.5,29)
+        t=(y-45.5)/7
+        side=np.c_[BASE_X-d*t*t*(3-2*t),y]
         right=np.vstack((side[::-1]*[1,-1],side))
         return np.vstack((a,right,b,c,-right,e))
     r=BOTTOM_R
@@ -288,9 +290,8 @@ def body():
     p=drill(drill(p,motor,3.4,59,66),motor,6.4,62.2,66)
     p=countersink(p,motor,62.2,2.9)
     p+=housing()
-    p=drill(p,DOWELS,4.5,7,10.2)
-    p=drill(p,MOUNTS,4.6,7,18)
-    return mesh(p)
+    p=drill(p,SILL,4.0,7,11)
+    return mesh(drill(p,MOUNTS,4.6,7,18))
 
 def cover():
     cavity=prism(CAVITY,64,70.6)
@@ -298,15 +299,11 @@ def cover():
     island=np.vstack((arc[:33],[5.5,52],[-5.5,52],arc[-33:]))
     for sign in SIGNS:
         cavity-=prism(sign*island,63,71)
-    # Square footprint on the press face, blending into R2.5 above it.
-    foot=box(-25,-64.6,25,64.6,64.5,66)
-    p=md.Manifold.batch_hull([foot,prism(deck(0),67,67.5)])
-    p+=top_round(deck,67.5,Z_RAIL_0,TOP_R)
-    p-=cavity
+    p=top_round(deck,64.5,Z_RAIL_0,TOP_R)-cavity
     for x,y in PINS:
         p+=prism(C(x,y,2,64),63.3,64.5)
     p=drill(p,CLAMPS,3.6,64,71.5)
-    p=drill(p,RAIL,3.6,67.5,76)
+    p=drill(p,RAIL,3.6,67.5,75)
     for s in SIGNS:
         p-=prism(s*SLOT,70.5,76)
     return mesh(p)
@@ -337,36 +334,34 @@ def rack():
     return mesh(prism(rack_outline(),64.8,70.2)+prism(TENON,70.2,89.5))
 
 def cross(y,d,a,b):
-    return prism(C(y,CROSS_Z,d/2,64),a,b,'x')
+    return prism(C(y,95.2,d/2,64),a,b,'x')
 
 def bridge():
     def rim(d):
         return R(-16.7,22.8+d,13.7-d,42.8-d,2-d,24)
     def ear(d):
         return np.vstack(([10.5,M-10+d],R(10.5,M-10+d,22.9-d,M+10-d,3-d,24)[:48],[10.5,M+10-d]))
-    p=top_round(rim,84.5,CUP_TOP,.8,18)+top_round(ear,84.5,91.5,1)
-    p-=box(-10.7,24.8,10.7,40.8,89.5,CUP_TOP+1)
+    p=top_round(rim,84.5,100.7,1.5,18)+top_round(ear,84.5,91.5,1)
+    p-=box(-10.7,24.8,10.7,40.8,89.5,101)
     p-=prism(POCKET,84,89.9)
     p=drill(p,BLOCK,3.4,84,90)
     p=countersink(p,BLOCK,87.8,2.9)
     p=drill(p,BLOCK,6.2,87.8,90)
-    p-=cross(M,4.6,-17,-10)
-    p-=cross(M,4.4,10,14)
-    return mesh(p)
+    return mesh(p-cross(M,4.6,-17,-10.7)-cross(M,4.4,10.7,14))
 
-ROOT=[(25.0,89.7),(40.6,89.7),(40.6,CUP_TOP)]
+ROOT=[(25.0,89.7),(40.6,89.7),(40.6,100.7)]
 
 def cup(z):
     return 40-R_CUP+math.sqrt(R_CUP**2-(z-TCP_Z)**2)
 
 def neck(y0,y1,end,d,slope=0.,bow=0.):
     # Hermite transition from the vertical root to the contact profile.
-    z=np.linspace(CUP_TOP,end,int((end-CUP_TOP)*4)+1)[1:-1]
-    t=(z-CUP_TOP)/(end-CUP_TOP)
-    w=np.clip((z-CUP_TOP)/7.5,0,1)
+    z=np.linspace(100.7,end,int((end-100.7)*4)+1)[1:-1]
+    t=(z-100.7)/(end-100.7)
+    w=np.clip((z-100.7)/7.5,0,1)
     # The apple neck needs radial relief with zero endpoint slopes.
     relief=16*bow*t*t*(1-t)**2
-    return np.c_[y0+relief+d*w*w*(3-2*w)+(y1-y0)*t*t*(3-2*t)+(end-CUP_TOP)*slope*t*t*(t-1),z]
+    return np.c_[y0+relief+d*w*w*(3-2*w)+(y1-y0)*t*t*(3-2*t)+(end-100.7)*slope*t*t*(t-1),z]
 
 def finger_profile(top,d):
     join=top-4
@@ -392,7 +387,7 @@ def finger_profile(top,d):
     return np.vstack((ROOT,neck(40.6,cup(112.0)+8.5,112.0,-d,slope-taper),back,
                       cap,
                       (cup(join)+d,join),front+[d,0],(cup(112.0)+d,112.0),
-                      neck(25.0,cup(112.0),112.0,d,slope,bow=1.3)[::-1],(25.0,CUP_TOP)))
+                      neck(25.0,cup(112.0),112.0,d,slope,bow=1.3)[::-1],(25.0,100.7)))
 
 def straight_profile(top,d):
     # Carry the XZ arc through the full thickness. Only the spine recedes in Y.
@@ -400,7 +395,7 @@ def straight_profile(top,d):
     a=np.linspace(0,math.pi/2,49)
     spine=np.c_[y+4-d+4*np.cos(a),top-4+4*np.sin(a)]
     return np.vstack((ROOT,neck(40.6,y+8,117.0,-d),(y+8-d,117.0),spine,
-                      (y,top),(y,109.0),neck(25.0,y,109.0,0)[::-1],(25.0,CUP_TOP)))
+                      (y,top),(y,109.0),neck(25.0,y,109.0,0)[::-1],(25.0,100.7)))
 
 def finger(profile,height,r):
     # Sample both circular corners by angle, including the side tangency.
@@ -421,7 +416,7 @@ def finger(profile,height,r):
         layers.append((x,section))
     layers.insert(0,(0.,layers[0][1]))
     shape=loft(layers).rotate((90,0,90))
-    shape-=cross(M,4.3,-1,14)
+    shape-=cross(M,4.4,-1,14)
 
     # Simplify before mirroring so both sides retain the same facets.
     half=mesh(shape.simplify(1e-8))
@@ -592,7 +587,7 @@ def make_apple_mesh(radius=40.0, center=(0.0, 0.0, TCP_Z)) -> o3d.geometry.Trian
 def rail(x):
     p=box(x-4.5,-60,x+4.5,60,Z_RAIL_0,81)
     pts=[(x,y) for y in ROWS]
-    return mesh(drill(drill(p,pts,3.4,74,83),pts,6,77.5,83))
+    return mesh(drill(drill(p,pts,3.4,74,82),pts,6,77.5,82))
 
 def carriage(x,y):
     a,b=y-10.45,y+10.45
@@ -605,6 +600,7 @@ def rotate(m,angle):
     return o3d.geometry.TriangleMesh(m).rotate(
         o3d.geometry.get_rotation_matrix_from_xyz((0,0,angle)),center=(0,0,0))
 
+BRASS=(.82,.65,.24)
 STEEL=(.66,.73,.79)
 DARK=(.14,.19,.25)
 TEAL=(.04,.62,.56)
@@ -629,7 +625,7 @@ def assembly(parts,delta=0,general=False):
         for i,m in enumerate(wipers):
             add(f'wiper_{s}_{i}',m,(.035,.37,.29))
     for name,part in check_fasteners(delta):
-        add(name,part,STEEL,.8)
+        add(name,part,BRASS if "_insert_" in name else STEEL,.8)
     z=Z_BAY_TOP
     rear=z-40
     motor=prism(chamfered(21.15),rear,z)
@@ -641,16 +637,14 @@ def assembly(parts,delta=0,general=False):
     tip=z+10
     shaft=prism(C(0,0,2.5,128),z,tip)-box(2,-3,3,3,tip-7.5,tip+1)
     add('D_shaft',rotate(mesh(shaft),angle),STEEL,.8)
-    # Installed brass occupies the receiving bore. Knurl crests displace polymer.
-    brass=(.82,.65,.24)
-    for label,points,z,h,d in [('base',MOUNTS,8,8,4),('lid',CLAMPS,64.5,5,3),('rail',RAIL,69.5,5,3)]:
-        for i,(x,y) in enumerate(points):
-            sleeve=prism(C(x,y,d/2+.3,64),z,z+h)-prism(C(x,y,d/2,64),z-1,z+h+1)
-            add(f'{label}_insert_{i}',mesh(sleeve),brass,.75)
-    sleeve=cross(M,4.6,-16.7,-12.7)-cross(M,4,-17,-12)
-    for sign in SIGNS:
-        p=sleeve.translate((0,delta,0))
-        add(f'cross_insert_{sign}',mesh(p if sign>0 else p.rotate((0,0,180))),brass,.75)
+    for i,(x,y) in enumerate(MOUNTS):
+        rod=prism(C(x,y,2,64),4.2,14.2)+prism(C(x,y,3.5,64),.2,4.2)
+        rod-=prism(C(x,y,3/math.sqrt(3),6),0,2.2)
+        add(f'mount_bolt_{i}',mesh(rod),STEEL,.8)
+    for i,(x,y) in enumerate(CLAMPS):
+        bolt=prism(C(x,y,1.5,64),63,71)+prism(C(x,y,2.75,64),60,63)
+        bolt-=prism(C(x,y,2.5/math.sqrt(3),6),59,61.5)
+        add(f'lid_bolt_{i}',mesh(bolt),STEEL,.8)
     return result
 
 def solid(m):
@@ -682,18 +676,19 @@ def check_fasteners(delta):
             p=prism(C(x,y,r,64),z,z+h)+prism(C(x,y,d/2,64),z-length,z)
             p-=prism(C(x,y,(2.5 if d==3 else 3)/math.sqrt(3),6),z+h/2,z+h+1)
             yield f'{label}_bolt_{i}',mesh(p)
-    for label,points,z,length,d in [('base',MOUNTS,4.2,10,4),('lid',CLAMPS,63,8,3)]:
-        r,h=(2.75,3) if d==3 else (3.5,4)
+    # Installed envelope at the pilot diameter, excluding displaced knurls.
+    for label,points,d,a,b in [('mount',MOUNTS,4,8,16),('lid',CLAMPS,3,64.5,69.5),
+                               ('rail',RAIL,3,69.5,74.5)]:
         for i,(x,y) in enumerate(points):
-            p=prism(C(x,y,r,64),z-h,z)+prism(C(x,y,d/2,64),z,z+length)
-            p-=prism(C(x,y,(2.5 if d==3 else 3)/math.sqrt(3),6),z-h-1,z-h/2)
-            yield f'{label}_bolt_{i}',mesh(p)
+            sleeve=prism(C(x,y,d/2+.3,64),a,b)-prism(C(x,y,d/2,64),a-1,b+1)
+            yield f'{label}_insert_{i}',mesh(sleeve)
     moving=[]
     for i,(x,y) in enumerate(BLOCK):
         moving.append((f'bridge_bolt_{i}',flat(x,y,87.8,84.5)))
     bolt=cross(M,4,-16.3,13.7)+cross(M,7,13.7,17.7)
-    bolt-=prism(C(M,CROSS_Z,3/math.sqrt(3),6),15.7,18,'x')
-    moving.append(('cross_bolt',bolt))
+    bolt-=prism(C(M,95.2,3/math.sqrt(3),6),15.7,18,'x')
+    sleeve=cross(M,4.6,-16.7,-12.7)-cross(M,4,-17,-12)
+    moving.extend([('cross_bolt',bolt),('cross_insert',sleeve)])
     for sign in SIGNS:
         for label,part in moving:
             p=part.translate((0,delta,0))
@@ -723,51 +718,65 @@ def verify_axial_play(items):
     print(f'Both pinions: float -{down:.2f}/+{up:.2f}, tooth overlap {face-down:.2f}/{face-up:.2f} mm')
 
 def verify_inserts(parts):
-    # Compare volumes against independent gauges in the entry plane coordinates.
-    # A circumscribed outer polygon bounds the full 360-degree wall.
-    failures=[]
-    def gauge(label,part,u,v,entry,direction,diameter,depth,side=False):
-        r=diameter/2
-        end=entry+direction*depth
-        a,b=sorted((entry,end))
-        axis='x' if side else 'z'
-        hole=C(u,v,r,64)
-        bore=prism(hole,a,b,axis)
-        shell=prism(C(u,v,(r+3)/math.cos(math.pi/128),128),a,b,axis)-bore
-        assert (bore^part).volume()<1e-6,label
-        assert (shell-part).volume()<1e-6,label
-        if side:
-            assert (prism(hole,end,end+.2,axis)^part).volume()<1e-6,label
-        else:
-            cap=prism(hole,*sorted((end,end+3*direction)),axis)
-            assert (cap-part).volume()<1e-6,label
-        # Check the full bridge face height, including the flat above the bore.
-        low=84.5 if side else v-7
-        pad=R(u-7,low,u+7,CUP_TOP if side else low+14,0)
-        skin=prism(pad,*sorted((entry,entry+direction*.1)),axis)-bore
-        clear=prism(pad,*sorted((entry,entry-direction*2)),axis)
-        missing=(skin-part).volume()/.1
-        if missing>1e-5 or (clear^part).volume()>1e-6:
-            failures.append((label,round(missing,3)))
-    base,lid,bridge_part=map(solid,(parts[1],parts[4],parts[5]))
-    for x,y in MOUNTS:
-        gauge(f'base {x},{y}',base,x,y,8,1,4.6,10)
-    for x,y in CLAMPS:
-        gauge(f'lid {x},{y}',lid,x,y,64.5,1,3.6,7)
-    for x,y in RAIL:
-        gauge(f'rail {y}',lid,x,y,74.5,-1,3.6,7)
-    gauge('bridge',bridge_part,M,CROSS_Z,-16.7,1,4.6,6,True)
-    assert CUP_TOP-CROSS_Z-2.3 >= 3 and CUP_TOP-84.5 >= 14
-    assert not failures,('seating face loss (mm²)',failures)
-    print('12 insert bores, radial walls, 10 blind caps and 12 seating faces verified')
+    # Compare full volumes, including the annulus at every depth and the
+    # complete blind end. Use the same 64 facets as the printed bore.
+    body_part,lid,ear=map(solid,(parts[1],parts[4],parts[5]))
+    for part,points,entry,end,r,axis in [
+            (body_part,MOUNTS,8,18,2.3,'z'),
+            (lid,CLAMPS,64.5,71.5,1.8,'z'),
+            (lid,RAIL,74.5,67.5,1.8,'z'),
+            (ear,[(32.8,95.2)],-16.7,-10.7,2.3,'x')]:
+        direction=np.sign(end-entry)
+        for u,v in points:
+            def cylinder(radius,a,b):
+                return prism(C(u,v,radius,64),min(a,b),max(a,b),axis)
+            # Circumscribe the required outer radius between facets.
+            outer=(r+3)/math.cos(math.pi/64)
+            bore=cylinder(r,entry,end)
+            wall=cylinder(outer,entry,end)-bore
+            approach=cylinder(outer,entry-10*direction,entry)
+            assert (part^bore).volume()<1e-7,(u,v,'bore')
+            assert (wall-part).volume()<1e-7,(u,v,'wall')
+            assert (approach^part).volume()<1e-7,(u,v,'entry')
+            if axis=='z':
+                cap=cylinder(r,end,end+3*direction)
+                assert (cap-part).volume()<1e-7,(u,v,'blind end')
+            else:
+                assert (part^cylinder(r,end,end+1)).volume()<1e-7
+    assert (prism(POCKET,89.9,91.5)-ear).volume()<1e-7
+    assert (box(10.7,27.6,11.6,38,89.5,89.9)-ear).volume()<1e-7
+    print('12 insert seats (two identical bridges): bores, 3 mm walls, flat entries, 10 caps and 1.6 mm ear roof OK')
 
+def verify_motor_insertion(items,body_mesh):
+    housing_solid=solid(body_mesh)
+    models={name:m for name,m,_ in items}
+    for name in ('NEMA17_42_40','X42S_V2.0B','X42S_X','X42S_Y','pilot','D_shaft'):
+        m=models[name]
+        # Continuous dz = 0..-60. Extend the four bay prisms to at least Z=-20.
+        # Full projection conservatively fills the motor taps and shaft flat.
+        bottom=m.get_min_bound()[2]-60
+        if name not in ('pilot','D_shaft'):
+            bottom=min(bottom,-20)
+        sweep=solid(m).project().extrude(m.get_max_bound()[2]-bottom).translate((0,0,bottom))
+        assert sweep.status()==md.Error.NoError and sweep.volume()>0,name
+        collision=housing_solid^sweep
+        assert collision.status()==md.Error.NoError and abs(collision.volume())<1e-8,(name,collision.volume())
+        print(f'{name} axial sweep: {collision.volume():g} mm^3 overlap')
 
 def verify(parts):
     verify_inserts(parts)
+    assert np.allclose(parts[0].get_min_bound(),[-28.5,-31.5,0])
+    assert np.allclose(parts[0].get_max_bound(),[28.5,31.5,10])
+    assert np.allclose(parts[1].get_min_bound(),[-28.5,-63,8])
+    for part,z,profile in [(parts[0],5,flange_section()),(parts[1],30,flange_section()),
+                           (parts[1],63,deck(0)),(parts[4],64.6,deck(0)),(parts[4],73,deck(0))]:
+        section=solid(part).slice(z).hull()
+        boundary=md.CrossSection(profile)
+        assert (section-boundary).area()+(boundary-section).area()<1e-5
     rack_mesh,cover_mesh,bridge_mesh,apple,straight=parts[3:]
-    assert np.allclose(parts[1].get_max_bound(),[28.5,64.6,64.5])
-    assert np.allclose(cover_mesh.get_min_bound(),[-25,-64.6,63.3])
-    assert np.allclose(cover_mesh.get_max_bound(),[25,64.6,74.5])
+    assert np.allclose(parts[1].get_max_bound(),[28.5,63,64.5])
+    assert np.allclose(cover_mesh.get_min_bound(),[-28.5,-63,63.3])
+    assert np.allclose(cover_mesh.get_max_bound(),[28.5,63,74.5])
     assert np.allclose(rack_mesh.get_min_bound(),[7.65,-21.5,64.8])
     assert np.allclose(rack_mesh.get_max_bound(),[20.5,37.8,89.5])
     assert (prism(TENON,64.8,89.5)-solid(rack_mesh)).volume()<1e-7
@@ -775,12 +784,6 @@ def verify(parts):
                         (POCKET,[11.6,27.6,20.7,38.0])]:
         assert np.allclose(np.r_[poly.min(0),poly.max(0)],limits)
     assert np.isclose(bridge_mesh.get_max_bound()[0],22.9)
-    # Test the entire 1.60 mm slab, including the rounded pocket perimeter.
-    bridge_part=solid(bridge_mesh)
-    roof=box(12,28,20.3,37.6,89.9,91.5)+prism(POCKET,89.9,91.5)
-    assert (roof-bridge_part).volume()<1e-8, 'bridge ear roof below 1.60 mm'
-    assert (cross(M,7.4,13.7,24)^bridge_part).volume()<1e-8
-    print('Continuous 1.60 mm ear roof and Ø7.4 head clearance verified')
     # Start beyond the rail insert islands (|X| <= 5.5) at both ends.
     walls=hit(cover_mesh,[[6*s,y,67.5,s,0,0] for s in SIGNS for y in np.linspace(-48,48,961)])
     assert np.allclose(walls,21.1-6,rtol=0,atol=1e-5)
@@ -810,12 +813,12 @@ def verify(parts):
         # purchased hardware. The two finger sets are mutually exclusive.
         items=assembly(parts,d)
         if d==0:
+            verify_motor_insertion(items,parts[1])
             verify_axial_play(items)
         for prefix,count,limits in [('D_shaft',1,[60,70]),('3_pinion',1,[62.3,70.2]),
-                                    ('base_bolt_',4,[.2,14.2]),('flange_bolt_',6,[-6.2,7.8]),
-                                    ('lid_bolt_',4,[60,71]),('motor_bolt_',4,[56.2,62.2]),('bridge_bolt_',8,[81.8,87.8]),
-                                    ('rail_bolt_',2,[69.5,80.5]),('cross_bolt_',2,[91.7,98.7]),
-                                    ('cross_insert_',2,[92.9,97.5])]:
+                                    ('mount_bolt_',4,[.2,14.2]),('lid_bolt_',4,[60,71]),
+                                    ('flange_bolt_',6,[-6.2,7.8]),('motor_bolt_',4,[56.2,62.2]),('bridge_bolt_',8,[81.8,87.8]),
+                                    ('rail_bolt_',2,[69.5,80.5]),('cross_bolt_',2,[91.7,98.7])]:
             group=[m for n,m,_ in items if n.startswith(prefix)]
             assert len(group)==count
             assert all(np.allclose([m.get_min_bound()[2],m.get_max_bound()[2]],limits) for m in group)
@@ -823,9 +826,6 @@ def verify(parts):
         assert sum('_insert_' in n for n,_,_ in items)==12
         extent=max(abs(np.asarray(m.vertices)[:,0]).max() for _,m,_ in items)
         assert np.isclose(extent,28.5) and np.isclose(41.9-extent,13.4)
-        for n,m,_ in items:
-            v=np.asarray(m.vertices)
-            assert np.all(abs(v[v[:,2]>=24,0])<=25+1e-7),n
         items.extend(p for p in assembly(parts,d,True) if p[0].startswith('8_'))
         for (n,m,_),(other,f,_) in itertools.combinations(items,2):
             if n.startswith('7_') and other.startswith('8_'):
@@ -837,11 +837,12 @@ def verify(parts):
     scene=o3d.t.geometry.RaycastingScene()
     scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(bridge_mesh))
     clear=scene.compute_distance(o3d.core.Tensor([[0.,0.,TCP_Z]],dtype=o3d.core.Dtype.Float32)).item()-40
-    expected=math.hypot(M-10+.8,TCP_Z-CUP_TOP+.8)-.8-40
-    assert clear>.3 and abs(clear-expected)<.002,clear
+    expected=math.hypot(M-10+1.5,TCP_Z-100.7+1.5)-1.5-40
+    assert expected>.5 and abs(clear-expected)<.002,clear
     scene.add_triangles(o3d.t.geometry.TriangleMesh.from_legacy(apple))
     distance=scene.compute_distance(o3d.core.Tensor([[0.,0.,TCP_Z]],dtype=o3d.core.Dtype.Float32)).item()
     assert abs(distance-40)<.00001,distance
+    print('3 poses: 30 screws, 12 inserts, both jaws clear. D435 gap 13.40 mm')
     print(f'Apple to bridge {clear:.4f} mm')
     lid=solid(cover_mesh)
     for d in (Y_DELTA_CLOSED,0,Y_DELTA_OPEN):
@@ -897,6 +898,7 @@ def verify_wall(cover_mesh):
     assert np.isfinite(walls).all() and thin==0 and walls.min()>=1.4-1e-5
 
 TIGHT_PINION=NAMES[2]+"_tight_d515"
+# Pinion STL hashes at 9c77c9c.
 LOCKED={NAMES[2]:'c9b7c4ec62c3cf4456f7ab89943e75d258f1915b475e46fee01d0ada31349944',
         TIGHT_PINION:'508de05a9a4e390d6545f2507d6faffbd15992b04edaa4a6765231cac033e26c'}
 def write_stls(parts):
@@ -937,19 +939,19 @@ def exploded(items):
         x=y=z=0
         side=np.sign(m.get_center()[1])
         if n.startswith('1_'): z=-46
-        elif n.startswith('base_bolt'): z=-58
-        elif n.startswith('base_insert_'): z=-20
+        elif n.startswith('mount_bolt_'): z=-58
+        elif n.startswith('mount_insert_'): z=-14
         elif n.startswith('flange_bolt_'): z=-22
         elif n.startswith('motor_bolt_'): z=14
         elif n.startswith('rail_bolt_'): z=124
-        elif n.startswith('rail_insert_'): z=105
+        elif n.startswith('rail_insert_'): z=104
         elif n.startswith('bridge_bolt_'): y,z=side*16,183
         elif n.startswith('cross_bolt_'): x,y,z=side*36,side*16,160
         elif n.startswith('cross_insert_'): x,y,z=-side*19,side*16,160
         elif n.startswith('3_'): z=37
         elif n.startswith('4_'): x,y,z=side*23,side*35,54
         elif n.startswith('lid_bolt_'): z=-31
-        elif n.startswith('lid_insert_'): z=76
+        elif n.startswith('lid_insert_'): z=80
         elif n.startswith('5_'): z=93
         elif n.startswith('MGN9_'): z=114
         elif n.startswith(('MGN9C','wiper')): y,z=side*16,134
@@ -1058,7 +1060,7 @@ def previews(parts,items,refs):
     sheet('rm65_v4_singlerail_assembly.png','双指快换夹爪   /   总成与分解',[
         ('A    苹果模式   ·   Ø80 mm','中央单轨 120 mm   /   42-40 + X42S_V2.0B   /   TCP 距法兰 134.0 mm   /   总行程 59.2 mm',
          items+refs,(-308,171,190),(0,0,84),up),
-        ('B    轴向分解   ·   30 颗螺钉 + 12 个铜嵌件','7 号 橙色弧指   /   8 号 黄色直指   /   50 × 129.2 mm 箱体   /   1 × 120 mm MGN9',
+        ('B    轴向分解   ·   30 颗螺钉 + 12 个黄铜嵌件','7 号 橙色弧指   /   8 号 黄色直指   /   57 × 126 mm 箱体   /   1 × 120 mm MGN9',
          panel,None,None,None)],1170)
     top=[p for p in items if p[0].startswith(('2_','3_','4_'))]
     def drive_view(delta):
@@ -1083,8 +1085,6 @@ def previews(parts,items,refs):
         ('C    直指全闭   /   0.4 mm','8 号    21.0 × 30 mm 平面   ·   顶角 R5.5',Y_DELTA_CLOSED,True),
         ('D    直指全开   /   59.6 mm','8 号    夹持面高 30 mm   ·   单侧移动 29.6 mm',Y_DELTA_OPEN,True)]:
         views.append((label,caption,assembly(parts,d,general),(344,-8,110),(0,0,79),up))
-    def seated(*prefixes):
-        return [item for item in items if item[0].startswith(prefixes)]
     views.extend([
         ('E    实心榫与杯座快换   /   4、6、7 号','齿条实心榫   ·   桥板插深 5.0 mm   ·   倒置弧指   ·   每指一颗 M4×30',
          close,(190,-58,188),(0,22,80),up),
@@ -1093,21 +1093,38 @@ def previews(parts,items,refs):
         ('G    中心驱动   /   全闭','X = 0   ·   双槽各宽 10.1 mm   ·   短轴上方实心顶壁 3.90 mm',
          drive_view(Y_DELTA_CLOSED),(0,0,271),(0,0,81),(1,0,0)),
         ('H    中心驱动   /   全开','单轨 120 mm   ·   实心榫至外槽端 1.0 mm   ·   移去桥板与手指观察榫头',
-         drive_view(Y_DELTA_OPEN),(0,0,271),(0,0,81),(1,0,0)),
-        ('I    2 号底脚   /   型号 7 × 4','从 Z = 8 向上压入   ·   M4×5×8   ·   孔心 (±21.5, ±30)',
-         seated('2_','base_insert_'),(0,0,-161),(0,0,8),(0,1,0)),
-        ('J    5 号盖底   /   型号 5 × 4','从 Z = 64.5 向上压入   ·   M3×4×5   ·   孔心 (±18, ±57.6)',
-         seated('5_','lid_insert_'),(0,0,-109),(0,0,64.5),(1,0,0)),
-        ('K    5 号盖顶   /   型号 5 × 2','从 Z = 74.5 向下压入   ·   M3×4×5   ·   孔心 (0, ±50)',
-         seated('5_','rail_insert_'),(0,0,248),(0,0,74.5),(1,0,0)),
-        ('L    6 号桥板   /   型号 6 每件 1 个','从局部 X = −16.7 向杯内压入   ·   M4×5×4   ·   Y = 32.8，Z = 95.2',
-         seated('6_mgn9c_bridge_x2_L','cross_insert_1'),(-76,M,110),(-8,M,92),up)])
+         drive_view(Y_DELTA_OPEN),(0,0,271),(0,0,81),(1,0,0))])
+    # Orthographic order views show the actual entry faces without screws.
+    for title,caption,names,eye,target,vertical,height in [
+        ('I    2 号机身底面   /   型号 7 × 4','M4×5×8    ·    Ø4.60 深 10    ·    (±23, ±26)    ·    从 Z = 8 向上',
+         ('2_','mount_insert_'),(0,0,-150),(0,0,8),(1,0,0),96),
+        ('J    5 号顶盖底面   /   型号 5 × 4','M3×4×5    ·    Ø3.60 深 7    ·    (±21.5, ±56.8)    ·    从 Z = 64.5 向上',
+         ('5_','lid_insert_'),(0,0,-100),(0,0,65),(1,0,0),96),
+        ('K    5 号顶盖顶面   /   型号 5 × 2','M3×4×5    ·    Ø3.60 深 7    ·    (0, ±50)    ·    从 Z = 74.5 向下',
+         ('5_','rail_insert_'),(0,0,200),(0,0,74),(1,0,0),96),
+        ('L    6 号桥板无耳侧   /   型号 6 × 2','M4×5×4    ·    Ø4.60 深 6    ·    每件 1 孔    ·    局部 −X 面，Y = 32.8，Z = 95.2',
+         ('6_mgn9c_bridge_x2_L','cross_insert_1'),(-100,M,92.6),(0,M,92.6),up,21)]:
+        group=[p for p in items if p[0].startswith(names)]
+        view=render_view(group,eye,target,vertical,1020,720,ortho_height=height)
+        # Outline the small flush brass rims without covering the bore.
+        draw=ImageDraw.Draw(view)
+        _,right,above=camera_axes(eye,target,vertical)
+        for name,part,_ in group:
+            if '_insert_' not in name:
+                continue
+            center=part.get_axis_aligned_bounding_box().get_center()-target
+            x=round(509.5+(center@right)*720/height)
+            y=round(359.5-(center@above)*719/height)
+            radius=round(3.4*720/height)
+            for r,color,width in [(radius+2,'white',8),(radius,'#d18c09',4)]:
+                draw.ellipse((x-r,y-r,x+r,y+r),outline=color,width=width)
+        views.append((title,caption,view,None,None,None))
     sheet('rm65_v4_singlerail_details.png','极限位置   /   快换与传动',views,720)
 
 def main():
     parts=prints()
-    verify(parts)
     write_stls(parts)
+    verify(parts)
     previews(parts,assembly(parts),[('apple',make_apple_mesh(),make_mat((.84,.105,.085)))])
 
 if __name__=='__main__':

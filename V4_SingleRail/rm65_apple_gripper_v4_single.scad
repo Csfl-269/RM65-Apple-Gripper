@@ -1,4 +1,4 @@
-// V4 SingleRail | millimetres | 30 screws | 12 JLC brass inserts
+// V4 SingleRail | millimetres | 30 screws | 4 screw sizes | 12 JLC brass inserts
 general=false;
 gap=general ? 36.0 : 80;
 shaft=10; // Includes pilot. Tip Z=70, roof starts at 70.6
@@ -8,7 +8,7 @@ $fn=64;
 M=32.8;
 rows=[-50:20:50];
 // Total stroke 59.2 mm. 12 teeth per rack, 8.7 x 10 tenon, 10.1 x 41.6 roof slots.
-// Slot and cavity share |X| = 21.10. Side walls 3.90, rack clearance 0.60.
+// Slot and cavity share |X| = 21.10. Side walls 7.40, rack clearance 0.60.
 // Local flush faces X = 11.8, 20.5 and Y = 37.8. Pocket X = 11.6..20.7, ear ends at 22.9.
 d=(gap-(general ? 36.0 : 80))/2;
 angle=180/14+d/8.75*180/PI;
@@ -21,8 +21,8 @@ module rail(){
   difference(){
     box(-4.5,4.5,-60,60,74.5,81);
     for(y=rows){
-      drill(0,y,74,83,3.4);
-      drill(0,y,77.5,83,6);
+      drill(0,y,74,82,3.4);
+      drill(0,y,77.5,82,6);
     }
   }
 }
@@ -37,18 +37,24 @@ module block(){
     }
 }
 
+// Flange to body at (0, ±28.0): Ø3.5 x 2.0 tapered-tip pins, Ø4.0 through holes.
+// Both sills at Z=8..10.5: relieved to |Y|=24.5 for |X|<=7.2, leaving 1.5 on each side of the hole.
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-// Installed envelope in the bore, excluding displaced knurl crests.
-module insert(z,h,D){
-  color([.82,.65,.24]) difference(){
-    drill(0,0,z,z+h,D+.6);
-    drill(0,0,z-1,z+h+1,D);
+// Heat-set sleeves shown at installed pilot diameter, flush at entry.
+module insert(z,Z,D) {
+  color([0.82,0.65,0.24]) difference(){
+    drill(0,0,z,Z,D+0.6);
+    drill(0,0,z-1,Z+1,D);
   }
 }
-for(x=[-21.5,21.5],y=[-30,30]) translate([x,y,0]) {
-  insert(8,8,4);
-  color("Silver") drill(0,0,4.2,14.2,4);
-  color("Silver") difference(){
+for(x=[-23,23],y=[-26,26]) translate([x,y,0]) insert(8,16,4);
+// 57 x 63 base, 57 x 126 deck and cover. Two R6 arcs and a common tangent flare from Z=44 to Y=±51 at Z=60.
+// Jaw 8 has a flat 21.0 x 30 mm face with square edges and R5.5 upper corners in XZ.
+// Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
+// Both finger sets included: 12 prints.
+for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
+  drill(0,0,4.2,14.2,4);
+  difference(){
     drill(0,0,0.2,4.2,7);
     drill(0,0,0,2.2,3/cos(30),$fn=6);
   }
@@ -100,16 +106,16 @@ color("Silver") {
 color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m125_z14.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_singlerail_cover.stl");
+  for(x=[-21.5,21.5],y=[-56.8,56.8]) translate([x,y,0]) insert(64.5,69.5,3);
+  for(y=[-50,50]) translate([0,y,0]) insert(69.5,74.5,3);
   // Bottom-up M3x8, flush at Z=60.
-  for(x=[-18,18],y=[-57.6,57.6]) translate([x,y,0]) color("Silver") {
+  for(x=[-21.5,21.5],y=[-56.8,56.8]) translate([x,y,0]) color("Silver") {
     drill(0,0,63,71,3);
     difference(){
       drill(0,0,60,63,5.5);
       drill(0,0,59,61.5,2.5/cos(30),$fn=6);
     }
   }
-  for(x=[-18,18],y=[-57.6,57.6]) translate([x,y,0]) insert(64.5,5,3);
-  for(y=[-50,50]) translate([0,y,0]) insert(69.5,5,3);
   color("Silver"){
     rail();
     for(y=[-50,50]) translate([0,y,0]){
@@ -126,13 +132,15 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
   if(show_cover){
     block();
     color("RoyalBlue") import("STL/6_mgn9c_bridge_x2.stl");
-    // Imported cup Z=84.5..100.7, solid ear roof Z=89.9..91.5.
+    // Single M4x30 cross bolt along local X.
     translate([0,M,95.2]) rotate([90,0,90]){
-      insert(-16.7,4,4);
-      color("Silver") drill(0,0,-16.3,13.7,4);
-      color("Silver") difference(){
-        drill(0,0,13.7,17.7,7);
-        drill(0,0,15.7,18,3/cos(30),$fn=6);
+      insert(-16.7,-12.7,4);
+      color("Silver"){
+        drill(0,0,-16.3,13.7,4);
+        difference(){
+          drill(0,0,13.7,17.7,7);
+          drill(0,0,15.7,18,3/cos(30),$fn=6);
+        }
       }
     }
     for(x=[-7.5,7.5],y=[M-5,M+5]) flat_m3(x,y,87.8,84.5);
