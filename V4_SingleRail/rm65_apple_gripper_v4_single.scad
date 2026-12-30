@@ -1,4 +1,4 @@
-// V4 SingleRail | millimetres | 30 screws | 6 M3 nuts + 6 M4 nuts | 304 stainless
+// V4 SingleRail | millimetres | 30 screws | 12 JLC brass inserts
 general=false;
 gap=general ? 36.0 : 80;
 shaft=10; // Includes pilot. Tip Z=70, roof starts at 70.6
@@ -8,7 +8,7 @@ $fn=64;
 M=32.8;
 rows=[-50:20:50];
 // Total stroke 59.2 mm. 12 teeth per rack, 8.7 x 10 tenon, 10.1 x 41.6 roof slots.
-// Slot and cavity share |X| = 21.10. Side walls 7.40, rack clearance 0.60.
+// Slot and cavity share |X| = 21.10. Side walls 3.90, rack clearance 0.60.
 // Local flush faces X = 11.8, 20.5 and Y = 37.8. Pocket X = 11.6..20.7, ear ends at 22.9.
 d=(gap-(general ? 36.0 : 80))/2;
 angle=180/14+d/8.75*180/PI;
@@ -19,10 +19,10 @@ module box(x,X,y,Y,z,Z) {translate([x,y,z]) cube([X-x,Y-y,Z-z]);}
 module drill(x,y,z,Z,D) {translate([x,y,z]) cylinder(h=Z-z,d=D);}
 module rail(){
   difference(){
-    box(-4.5,4.5,-60,60,75.5,82);
+    box(-4.5,4.5,-60,60,74.5,81);
     for(y=rows){
-      drill(0,y,75,83,3.4);
-      drill(0,y,78.5,83,6);
+      drill(0,y,74,83,3.4);
+      drill(0,y,77.5,83,6);
     }
   }
 }
@@ -31,26 +31,26 @@ module block(){
     difference(){
       translate([0,M+i*12.45,0]) rotate([90,0,0])
         linear_extrude(height=i==0 ? 20.9 : 4,center=true)
-          polygon([[-10,77.5],[10,77.5],[10,85],[9.5,85.5],[-9.5,85.5],[-10,85]]);
-      box(-4.65,4.65,M-21,M+21,77,82.15);
-      for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,82.5,86,2.5);
+          polygon([[-10,76.5],[10,76.5],[10,84],[9.5,84.5],[-9.5,84.5],[-10,84]]);
+      box(-4.65,4.65,M-21,M+21,76,81.15);
+      for(x=[-7.5,7.5],y=[M-5,M+5]) drill(x,y,81.5,85,2.5);
     }
 }
 
 color("DarkSlateGray") import("STL/1_rm65_flange_base.stl");
-// 4 x M4×55, AF7 nuts in AF7.35 vertical pockets Z=55.8..64.5
-// 57 x 63 base, 57 x 126 deck and cover. Y flare ends at 52. Jaw 8 has a flat 23.0 x 30 mm face with square edges and R5.5 upper corners in XZ.
-// Flush with RM65-6FB Ø57.0 wrist. Minimum D435 gap 13.40 over full height. Ø8 side pockets, R3 blends, Z=3.8 seat.
-// Both finger sets included: 12 prints.
-for(x=[-23,23],y=[-26,26]) translate([x,y,0]) color("Silver") {
-  drill(0,0,4.2,59.2,4);
-  difference(){
+// Installed envelope in the bore, excluding displaced knurl crests.
+module insert(z,h,D){
+  color([.82,.65,.24]) difference(){
+    drill(0,0,z,z+h,D+.6);
+    drill(0,0,z-1,z+h+1,D);
+  }
+}
+for(x=[-21.5,21.5],y=[-30,30]) translate([x,y,0]) {
+  insert(8,8,4);
+  color("Silver") drill(0,0,4.2,14.2,4);
+  color("Silver") difference(){
     drill(0,0,0.2,4.2,7);
     drill(0,0,0,2.2,3/cos(30),$fn=6);
-  }
-  difference(){
-    rotate([0,0,30]) drill(0,0,55.8,59.0,7/cos(30),$fn=6);
-    drill(0,0,55,60,4.1);
   }
 }
 for(a=[0:60:300]) rotate([0,0,a]) translate([24.5,0,0]) color("Silver"){
@@ -101,28 +101,22 @@ color("Teal") rotate([0,0,angle]) import("STL/3_pinion_gear_m125_z14.stl");
 if(show_cover){
   color("LightSteelBlue") import("STL/5_gearbox_singlerail_cover.stl");
   // Bottom-up M3x8, flush at Z=60.
-  for(x=[-22,22],y=[-57.5,57.5]) translate([x,y,0]) color("Silver") {
+  for(x=[-18,18],y=[-57.6,57.6]) translate([x,y,0]) color("Silver") {
     drill(0,0,63,71,3);
     difference(){
       drill(0,0,60,63,5.5);
       drill(0,0,59,61.5,2.5/cos(30),$fn=6);
     }
-    difference(){
-      drill(0,0,67.8,70.2,5.5/cos(30),$fn=6);
-      drill(0,0,67,71,3.1);
-    }
   }
+  for(x=[-18,18],y=[-57.6,57.6]) translate([x,y,0]) insert(64.5,5,3);
+  for(y=[-50,50]) translate([0,y,0]) insert(69.5,5,3);
   color("Silver"){
     rail();
     for(y=[-50,50]) translate([0,y,0]){
-      drill(0,0,70.5,78.5,3);
+      drill(0,0,69.5,77.5,3);
       difference(){
-        drill(0,0,78.5,81.5,5.5);
-        drill(0,0,80,82,2.5/cos(30),$fn=6);
-      }
-      difference(){
-        drill(0,0,70.6,73,5.5/cos(30),$fn=6);
-        drill(0,0,70,74,3.1);
+        drill(0,0,77.5,80.5,5.5);
+        drill(0,0,79,81,2.5/cos(30),$fn=6);
       }
     }
   }
@@ -132,21 +126,18 @@ for(a=[0,180]) rotate([0,0,a]) translate([0,d,0]){
   if(show_cover){
     block();
     color("RoyalBlue") import("STL/6_mgn9c_bridge_x2.stl");
-    // Single M4x30 cross bolt along local X.
-    translate([0,M,96.5]) rotate([90,0,90]) color("Silver"){
-      drill(0,0,-13.7,16.3,4);
-      difference(){
-        drill(0,0,-17.7,-13.7,7);
-        drill(0,0,-18,-15.7,3/cos(30),$fn=6);
-      }
-      difference(){
-        drill(0,0,13.1,16.3,7/cos(30),$fn=6);
-        drill(0,0,13,17,4.1);
+    // Imported cup Z=84.5..100.7, solid ear roof Z=89.9..91.5.
+    translate([0,M,95.2]) rotate([90,0,90]){
+      insert(-16.7,4,4);
+      color("Silver") drill(0,0,-16.3,13.7,4);
+      color("Silver") difference(){
+        drill(0,0,13.7,17.7,7);
+        drill(0,0,15.7,18,3/cos(30),$fn=6);
       }
     }
-    for(x=[-7.5,7.5],y=[M-5,M+5]) flat_m3(x,y,88.8,85.5);
+    for(x=[-7.5,7.5],y=[M-5,M+5]) flat_m3(x,y,87.8,84.5);
     if(general) color("Gold") import("STL/8_general_finger_straight_x2.stl");
     else color("DarkOrange") import("STL/7_apple_finger_curved_x2.stl");
   }
 }
-if(show_fruit && !general && gap>=80) color("FireBrick") translate([0,0,135]) sphere(d=80);
+if(show_fruit && !general && gap>=80) color("FireBrick") translate([0,0,134]) sphere(d=80);

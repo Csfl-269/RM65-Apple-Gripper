@@ -135,7 +135,7 @@ def write_pbr_glb(parts, path: Path):
 
     pad4()
     gltf = {
-        "asset": {"version": "2.0", "generator": "RM65-V4-SingleRail-135"},
+        "asset": {"version": "2.0", "generator": "RM65-V4-SingleRail-134"},
         "scene": 0,
         "scenes": [{"name": path.stem, "nodes": list(range(len(nodes_json)))}],
         "nodes": nodes_json,
@@ -171,11 +171,11 @@ if __name__ == "__main__":
         parts = bag.assembly(models, general=mode=="general")
         for name, part, _ in parts:
             if name.startswith("4_"):
-                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [64.8,90.5])
+                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [64.8,89.5])
             elif name.startswith("6_"):
-                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [85.5,100.5])
+                assert np.allclose([part.get_min_bound()[2],part.get_max_bound()[2]], [84.5,100.7])
             elif name.startswith(("7_", "8_")):
-                assert np.isclose(part.get_axis_aligned_bounding_box().get_extent()[0], 23)
+                assert np.isclose(part.get_axis_aligned_bounding_box().get_extent()[0], 21)
             elif name.startswith("MGN9_"):
                 assert np.allclose([part.get_min_bound()[1],part.get_max_bound()[1]],[-60,60])
                 assert np.isclose(abs(part.get_axis_aligned_bounding_box().get_center()[0]), bag.RAIL_X)
